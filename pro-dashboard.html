@@ -533,6 +533,11 @@
               class="mt-5 w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-2xl font-bold shadow-lg shadow-green-100 transition" data-i18n="pro_upgrade">
               Kaloni ne Premium
             </button>
+            <button id="cancelPremiumBtn" type="button" hidden
+              class="mt-3 w-full bg-white hover:bg-red-50 text-red-700 border border-red-200 py-3 rounded-2xl font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
+              data-i18n="premium_cancel_button">Cancel Subscription
+            </button>
+            <p id="premiumCancelNotice" class="hidden text-sm font-semibold text-amber-800 mt-3" role="status"></p>
           </div>
 
           <div data-dashboard-section="overview" class="bg-white rounded-3xl shadow-xl p-6">
@@ -955,6 +960,23 @@ function updateCategoryPlanHint(firm) {
 
 
 
+function updatePremiumCancellationUi(firm) {
+  const cancelPremiumBtn = document.getElementById("cancelPremiumBtn");
+  const premiumCancelNotice = document.getElementById("premiumCancelNotice");
+  const premium = firm?.plan === "premium";
+  const cancellationScheduled = Boolean(firm?.agentaos_cancel_at_period_end);
+  const cancellationEnd = firm?.agentaos_current_period_end || firm?.boost_expires_at;
+
+  cancelPremiumBtn.hidden = !(premium && firm?.agentaos_subscription_id && !cancellationScheduled);
+  cancelPremiumBtn.textContent = tr(cancelPremiumBtn.disabled ? "premium_cancel_loading" : "premium_cancel_button");
+  premiumCancelNotice.classList.toggle("hidden", !(premium && cancellationScheduled && cancellationEnd));
+  if (premium && cancellationScheduled && cancellationEnd) {
+    const endDate = new Date(cancellationEnd);
+    const formattedEnd = Number.isNaN(endDate.getTime()) ? tr("premium_cancel_period_end_fallback") : endDate.toLocaleDateString(getDateLocale());
+    premiumCancelNotice.textContent = tr("premium_cancel_scheduled", { date: formattedEnd });
+  }
+}
+
 function fillDashboard(firm) {
   currentFirm = firm;
 
@@ -1032,6 +1054,8 @@ if (premium && firm.boost_expires_at) {
 } else {
   premiumExpiresBox.innerText = tr("free_plan_current");
 }
+
+  updatePremiumCancellationUi(firm);
 
 
   const boostBtn = document.getElementById("boostBtn");
@@ -1254,6 +1278,46 @@ document.getElementById("boostBtn").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("cancelPremiumBtn").addEventListener("click", async () => {
+  if (!currentFirm?._id || currentFirm.plan !== "premium" || currentFirm.agentaos_cancel_at_period_end) return;
+  const confirmed = window.confirm(tr("premium_cancel_confirm"));
+  if (!confirmed) return;
+
+  const btn = document.getElementById("cancelPremiumBtn");
+  btn.disabled = true;
+  btn.textContent = tr("premium_cancel_loading");
+  try {
+    const res = await apiFetch(`${API_URL}/agentaos/pro/premium/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ firmId: currentFirm._id })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.cancelAtPeriodEnd || !data.currentPeriodEnd) {
+      const message = data.error_code === "SUBSCRIPTION_UPDATE_IN_PROGRESS"
+        ? tr("premium_cancel_error_update")
+        : data.error_code === "PREMIUM_SUBSCRIPTION_NOT_ACTIVE"
+          ? tr("premium_cancel_error_inactive")
+          : tr("premium_cancel_error_generic");
+      showStatus(message);
+      return;
+    }
+
+    currentFirm.agentaos_cancel_at_period_end = true;
+    currentFirm.agentaos_current_period_end = data.currentPeriodEnd;
+    currentFirm.boost_expires_at = data.currentPeriodEnd;
+    fillDashboard(currentFirm);
+    const date = new Date(data.currentPeriodEnd).toLocaleDateString(getDateLocale());
+    showStatus(tr("premium_cancel_scheduled", { date }), "success");
+  } catch (err) {
+    console.error(err);
+    showStatus(tr("premium_cancel_error_generic"));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = tr("premium_cancel_button");
+  }
+});
+
 document.getElementById("logoutBtn").addEventListener("click", async () => {
   clearUser();
   try {
@@ -1427,6 +1491,10 @@ async function changePassword() {
 }
 
 document.getElementById("changePasswordBtn").addEventListener("click", changePassword);
+
+window.addEventListener("easyfix:languagechange", () => {
+  if (currentFirm) updatePremiumCancellationUi(currentFirm);
+});
 </script>
 
 <script>

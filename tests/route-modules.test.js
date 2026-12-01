@@ -1036,6 +1036,74 @@ const AGENTA_PRODUCTS = createAgentaProductHelpers({
   premium: "premium-link", credits1: "credits-1", credits5: "credits-5", credits10: "credits-10"
 });
 
+function createPremiumCancellationHarness({ ownerId = "user-1", failCancellation = false, failSubscriptionWrite = false, failFirmaWrite = false, waitForCancellation = null, cancellationStatus = "active" } = {}) {
+  const now = new Date();
+  const periodEnd = new Date(now.getTime() + 86_400_000).toISOString();
+  const firm = { _id: "firm-1", owner_user_id: ownerId, plan: "premium", is_boosted: true, agentaos_subscription_id: "sub-cancel-test", boost_expires_at: new Date(periodEnd) };
+  const subscription = { provider_subscription_id: "sub-cancel-test", firm_id: "firm-1", user_id: ownerId, product_id: "premium-link", provider_status: "active", current_period_end: new Date(periodEnd), cancel_at_period_end: false, lock_fence: 0 };
+  const providerSubscription = { id: "sub-cancel-test", linkId: "premium-link", status: "active", currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false };
+  let cancellationCalls = 0;
+  let failWrite = failSubscriptionWrite;
+  let failFirma = failFirmaWrite;
+  const app = createAppMock();
+  const sendError = (res, status, code) => res.status(status).json({ success: false, error_code: code });
+  const AgentaSubscription = {
+    findOne: (query) => ({ lean: async () => query.provider_subscription_id === subscription.provider_subscription_id ? { ...subscription } : null }),
+    findOneAndUpdate: async (query, update) => {
+      if (query.provider_subscription_id !== subscription.provider_subscription_id) return null;
+      const available = !subscription.lock_until || new Date(subscription.lock_until) <= new Date();
+      if (!available) return null;
+      Object.assign(subscription, update.$set);
+      if (update.$inc) for (const [key, value] of Object.entries(update.$inc)) subscription[key] = Number(subscription[key] || 0) + value;
+      return { ...subscription };
+    },
+    updateOne: async (query, update) => {
+      if (query.provider_subscription_id !== subscription.provider_subscription_id) return { matchedCount: 0 };
+      if (query.lock_token && query.lock_token !== subscription.lock_token) return { matchedCount: 0 };
+      if (failWrite && update.$set?.provider_status) { failWrite = false; throw new Error("temporary subscription persistence failure"); }
+      if (update.$set) Object.assign(subscription, update.$set);
+      if (update.$unset) for (const key of Object.keys(update.$unset)) delete subscription[key];
+      if (update.$inc) for (const [key, value] of Object.entries(update.$inc)) subscription[key] = Number(subscription[key] || 0) + value;
+      return { matchedCount: 1 };
+    }
+  };
+  const Firma = {
+    findById: (id) => ({ select: () => ({ lean: async () => String(id) === firm._id ? { ...firm } : null }) }),
+    findOneAndUpdate: async (query, update) => {
+      if (query._id !== firm._id || (firm.payment_lock_until && new Date(firm.payment_lock_until) > new Date())) return null;
+      Object.assign(firm, update.$set);
+      return { ...firm };
+    },
+    updateOne: async (query, update) => {
+      if (query._id !== firm._id || (query.owner_user_id && query.owner_user_id !== firm.owner_user_id) || (query.payment_lock_token && query.payment_lock_token !== firm.payment_lock_token)) return { matchedCount: 0 };
+      if (failFirma && update.$set?.plan) { failFirma = false; throw new Error("temporary Firma persistence failure"); }
+      if (update.$set) Object.assign(firm, update.$set);
+      if (update.$unset) for (const key of Object.keys(update.$unset)) delete firm[key];
+      return { matchedCount: 1 };
+    }
+  };
+  const roleGuard = (role) => (req, res, next) => req.authUser?.role === role ? next() : sendError(res, req.authUser ? 403 : 401, req.authUser ? "FORBIDDEN" : "UNAUTHORIZED");
+  const AgentaOS = { subscriptions: {
+    list: async () => ({ items: [{ ...providerSubscription }], hasMore: false }),
+    cancel: async (id, params) => {
+      cancellationCalls += 1;
+      if (id !== providerSubscription.id || params?.atPeriodEnd !== true) throw new Error("unexpected provider cancellation arguments");
+      if (waitForCancellation) await waitForCancellation();
+      if (failCancellation) throw new Error("temporary provider failure");
+      providerSubscription.cancelAtPeriodEnd = true;
+      return { status: cancellationStatus, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: true, effectiveCancelDate: periodEnd };
+    }
+  } };
+  registerAgentaCheckoutRoutes({
+    app, AgentaOS, products: AGENTA_PRODUCTS, User: {}, Firma, AgentaSubscription,
+    requireUserSession: (req, res, next) => req.authUser ? next() : sendError(res, 401, "UNAUTHORIZED"),
+    requireRole: roleGuard, sendError, FRONTEND_BASE_URL: "https://easyfix.test", FRONTEND_SUCCESS_URL: "https://easyfix.test/success.html",
+    errorWithTime: () => {}, getPayNowFirm: async () => null
+  });
+  const request = (authUser = { _id: ownerId, role: "pro" }) => runRoute(app.route("POST", "/agentaos/pro/premium/cancel"), { authUser, body: { firmId: "firm-1", subscriptionId: "attacker-controlled-id" } });
+  return { request, firm, subscription, providerSubscription, get cancellationCalls() { return cancellationCalls; }, periodEnd };
+}
+
 async function sendAgentaEvent(harness, { id = crypto.randomUUID(), type = "checkout.session.completed", data, loadLatestSubscription }) {
   return processAgentaOSWebhook({
     event: { id, type, business: "test-business", data: { livemode: false, ...data } },
@@ -1333,6 +1401,129 @@ test("AgentaOS transient failures stop retrying at the configured attempt limit"
   assert.equal(receipt.status, "permanent_failed");
   assert.equal(receipt.failure_kind, "attempt_limit");
   assert.ok(receipt.event_payload);
+});
+
+test("AgentaOS Premium cancellation succeeds for the Firma owner and explicitly schedules period-end cancellation", async () => {
+  const harness = createPremiumCancellationHarness();
+  const response = await harness.request();
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.cancelAtPeriodEnd, true);
+  assert.equal(response.body.currentPeriodEnd, harness.periodEnd);
+  assert.equal(harness.cancellationCalls, 1);
+  assert.equal(harness.subscription.cancel_at_period_end, true);
+  assert.equal(harness.firm.plan, "premium");
+  assert.equal(harness.firm.boost_expires_at.toISOString(), harness.periodEnd);
+});
+
+test("AgentaOS Premium cancellation rejects unauthorized and non-owner requests", async () => {
+  const unauthorizedHarness = createPremiumCancellationHarness();
+  const unauthorized = await unauthorizedHarness.request(null);
+  assert.equal(unauthorized.statusCode, 401);
+  assert.equal(unauthorizedHarness.cancellationCalls, 0);
+  const wrongRole = await unauthorizedHarness.request({ _id: "user-1", role: "client" });
+  assert.equal(wrongRole.statusCode, 403);
+  assert.equal(unauthorizedHarness.cancellationCalls, 0);
+
+  const ownerHarness = createPremiumCancellationHarness();
+  const nonOwner = await ownerHarness.request({ _id: "user-2", role: "pro" });
+  assert.equal(nonOwner.statusCode, 403);
+  assert.equal(ownerHarness.cancellationCalls, 0);
+});
+
+test("AgentaOS Premium cancellation retry reconciles an already scheduled cancellation without another provider call", async () => {
+  const harness = createPremiumCancellationHarness();
+  assert.equal((await harness.request()).statusCode, 200);
+  assert.equal((await harness.request()).statusCode, 200);
+  assert.equal(harness.cancellationCalls, 1);
+  assert.equal(harness.firm.plan, "premium");
+});
+
+test("AgentaOS scheduled cancellation preserves Premium through the paid period even if provider status is canceled", async () => {
+  const harness = createPremiumCancellationHarness({ cancellationStatus: "canceled" });
+  const response = await harness.request();
+  assert.equal(response.statusCode, 200);
+  assert.equal(harness.subscription.provider_status, "canceled");
+  assert.equal(harness.subscription.cancel_at_period_end, true);
+  assert.equal(harness.firm.plan, "premium");
+});
+
+test("AgentaOS Premium cancellation serializes concurrent requests with the subscription lock", async () => {
+  let markStarted;
+  let resumeCancellation;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const waitForCancellation = () => new Promise((resolve) => { resumeCancellation = resolve; markStarted(); });
+  const harness = createPremiumCancellationHarness({ waitForCancellation });
+  const firstRequest = harness.request();
+  await started;
+  const concurrent = await harness.request();
+  assert.equal(concurrent.statusCode, 409);
+  assert.equal(concurrent.body.error_code, "SUBSCRIPTION_UPDATE_IN_PROGRESS");
+  resumeCancellation();
+  assert.equal((await firstRequest).statusCode, 200);
+  assert.equal(harness.cancellationCalls, 1);
+});
+
+test("AgentaOS Premium cancellation provider failure does not change local entitlement", async () => {
+  const harness = createPremiumCancellationHarness({ failCancellation: true });
+  const response = await harness.request();
+  assert.equal(response.statusCode, 502);
+  assert.equal(harness.subscription.cancel_at_period_end, false);
+  assert.equal(harness.firm.plan, "premium");
+});
+
+test("AgentaOS Premium cancellation persistence failure is recovered from provider state without repeating cancellation", async () => {
+  const harness = createPremiumCancellationHarness({ failSubscriptionWrite: true });
+  const first = await harness.request();
+  assert.equal(first.statusCode, 502);
+  assert.equal(harness.providerSubscription.cancelAtPeriodEnd, true);
+  assert.equal(harness.subscription.cancel_at_period_end, false);
+
+  const retry = await harness.request();
+  assert.equal(retry.statusCode, 200);
+  assert.equal(retry.body.cancelAtPeriodEnd, true);
+  assert.equal(harness.cancellationCalls, 1);
+  assert.equal(harness.subscription.cancel_at_period_end, true);
+  assert.equal(harness.firm.plan, "premium");
+});
+
+test("AgentaOS Premium cancellation Firma projection failure is repaired by a reconciled retry", async () => {
+  const harness = createPremiumCancellationHarness({ failFirmaWrite: true });
+  const first = await harness.request();
+  assert.equal(first.statusCode, 502);
+  assert.equal(harness.subscription.cancel_at_period_end, true);
+  assert.equal(harness.firm.plan, "premium");
+
+  const retry = await harness.request();
+  assert.equal(retry.statusCode, 200);
+  assert.equal(harness.cancellationCalls, 1);
+  assert.equal(harness.firm.agentaos_cancel_at_period_end, true);
+  assert.equal(harness.firm.plan, "premium");
+});
+
+test("AgentaOS provider-confirmed subscription expiration downgrades Premium and delayed old events cannot reactivate it", async () => {
+  const harness = createAgentaHarness();
+  const expiredEnd = new Date(Date.now() - 60_000).toISOString();
+  harness.subscriptions.set("sub-expired-cancel", {
+    provider_subscription_id: "sub-expired-cancel", firm_id: "firm-1", user_id: "user-1", product_id: "premium-link",
+    provider_status: "active", current_period_end: new Date(expiredEnd), cancel_at_period_end: true, lock_fence: 0
+  });
+  harness.firms.get("firm-1").agentaos_subscription_id = "sub-expired-cancel";
+  harness.firms.get("firm-1").plan = "premium";
+  const latest = { id: "sub-expired-cancel", linkId: "premium-link", status: "canceled", currentPeriodEnd: expiredEnd, cancelAtPeriodEnd: false };
+  await sendAgentaEvent(harness, {
+    id: "expired-cancel-confirmed", type: "subscription.canceled",
+    data: { id: "sub-expired-cancel", status: "canceled", linkId: "premium-link", currentPeriodEnd: expiredEnd, cancelAtPeriodEnd: false },
+    loadLatestSubscription: async () => latest
+  });
+  assert.equal(harness.firms.get("firm-1").plan, "free");
+
+  await sendAgentaEvent(harness, {
+    id: "delayed-old-active-update", type: "subscription.updated",
+    data: { id: "sub-expired-cancel", status: "active", linkId: "premium-link", currentPeriodEnd: expiredEnd, cancelAtPeriodEnd: false },
+    loadLatestSubscription: async () => latest
+  });
+  assert.equal(harness.subscriptions.get("sub-expired-cancel").provider_status, "canceled");
+  assert.equal(harness.firms.get("firm-1").plan, "free");
 });
 
 test("AgentaOS scheduled cancellation retains Premium through paid expiry and final cancellation expires it", async () => {

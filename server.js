@@ -2121,6 +2121,7 @@ registerAgentaCheckoutRoutes({
   products: agentaProducts,
   User,
   Firma,
+  AgentaSubscription,
   requireUserSession,
   requireRole,
   sendError,

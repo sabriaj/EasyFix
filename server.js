@@ -11,6 +11,7 @@ import { Resend } from "resend";
 import bcrypt from "bcrypt";
 import { AgentaOS } from "@agentaos/pay";
 import { createRequireAdmin } from "./lib/admin-auth.js";
+import { registerAccountDeletionRoutes } from "./lib/account-deletion.js";
 import { registerAdminRoutes } from "./lib/admin-routes.js";
 import { createRequireUserSession, requireRole } from "./lib/auth.js";
 import {
@@ -373,6 +374,8 @@ const firmaSchema = new mongoose.Schema(
 
     delete_token_hash: String,
     delete_token_expires: Date,
+    deletion_lock_token: String,
+    deletion_lock_until: Date,
 
     paid_reminder_7d_sent_at: Date,
     paid_reminder_1d_sent_at: Date,
@@ -2240,67 +2243,20 @@ app.post("/pro/account/delete-request", requireUserSession, requireRole("pro"), 
   }
 });
 
-app.post("/delete-confirm", emailActionLimiter, async (req, res) => {
-  try {
-    const bodyToken = String(req.body?.token || req.body?.delete_token || req.body?.t || "").trim();
-    const tokenHash = bodyToken ? sha256Hex(bodyToken) : getCookieValue(req, COOKIE_NAMES.deleteSession);
-    if (!tokenHash) return res.status(400).json({ success: false, error: "Missing delete token" });
-
-    const firm = await Firma.findOne({
-      delete_token_hash: tokenHash,
-      delete_token_expires: { $gt: new Date() },
-    }).select("_id email owner_user_id").lean();
-
-    if (!firm) {
-      clearCookie(res, COOKIE_NAMES.deleteSession);
-      return res.status(400).json({ success: false, error: "Invalid or expired link" });
-    }
-
-    const nowD = new Date();
-
-    await Firma.updateOne(
-      { _id: firm._id },
-      {
-        $set: {
-          deleted_at: nowD,
-          payment_status: "expired",
-          expires_at: nowD,
-        },
-        $unset: { delete_token_hash: "", delete_token_expires: "" },
-      }
-    );
-
-    if (firm.owner_user_id) {
-      const deletedEmail = `deleted-${String(firm.owner_user_id)}@deleted.easyfix.local`;
-      await User.updateOne(
-        { _id: firm.owner_user_id, role: "pro" },
-        {
-          $set: {
-            name: "Deleted",
-            surname: "Account",
-            address: "",
-            avatarUrl: "",
-            email: deletedEmail,
-            password_hash: "",
-            deleted_at: nowD
-          },
-          $unset: {
-            session_token: "",
-            email_otp_hash: "",
-            email_otp_expires: ""
-          }
-        }
-      );
-
-      await Notification.deleteMany({ recipient_user_id: firm.owner_user_id });
-    }
-
-    clearCookie(res, COOKIE_NAMES.deleteSession);
-    return res.json({ success: true });
-  } catch (err) {
-    errorWithTime("DELETE CONFIRM ERROR:", err);
-    return res.status(500).json({ success: false, error: "Server error" });
-  }
+registerAccountDeletionRoutes({
+  app,
+  emailActionLimiter,
+  Firma,
+  User,
+  Notification,
+  AgentaOS: agentaosClient,
+  AgentaSubscription,
+  products: agentaProducts,
+  sha256Hex,
+  getCookieValue,
+  clearCookie,
+  COOKIE_NAMES,
+  errorWithTime
 });
 
 app.post("/delete/session", emailActionLimiter, async (req, res) => {

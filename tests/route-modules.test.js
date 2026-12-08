@@ -4,12 +4,13 @@ import { readFile } from "node:fs/promises";
 
 import { registerAdminRoutes } from "../lib/admin-routes.js";
 import { createRequireUserSession, getSessionTokenFromRequest, requireRole } from "../lib/auth.js";
-import { unlockFirmContact } from "../lib/contact-unlock.js";
+import { isRealFirmRecord, unlockFirmContact } from "../lib/contact-unlock.js";
+import { registerAccountDeletionRoutes } from "../lib/account-deletion.js";
 import { runCleanup } from "../lib/maintenance.js";
 import { registerOwnerRoutes } from "../lib/owner-routes.js";
 import { registerPayNowRoutes } from "../lib/pay-now-routes.js";
 import { processPaymentWebhook } from "../lib/payment-webhook.js";
-import { createAgentaProductHelpers, handleAgentaOSWebhook, processAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "../lib/agentaos-payments.js";
+import { cancelPremiumForAccountDeletion, createAgentaProductHelpers, handleAgentaOSWebhook, processAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "../lib/agentaos-payments.js";
 import { AgentaOS } from "@agentaos/pay";
 
 const tests = [];
@@ -1104,6 +1105,123 @@ function createPremiumCancellationHarness({ ownerId = "user-1", failCancellation
   return { request, firm, subscription, providerSubscription, get cancellationCalls() { return cancellationCalls; }, periodEnd };
 }
 
+function createAccountDeletionHarness({ subscription = "active", additionalSubscriptions = [], missingSubscriptionId = false, activePremiumWithoutSubscription = false, premiumStatusWithoutPlan = false, failCancellation = false, failCancellationId = "", unverifiedSubscriptionId = "", providerSubscriptionOverrides = {}, waitForCancellation = null, failLocalDeleteOnce = false } = {}) {
+  const now = new Date();
+  const periodEnd = new Date(now.getTime() + 86_400_000);
+  const firm = {
+    _id: "firm-delete-1", owner_user_id: "user-delete-1", email: "pro@example.test", name: "Pro Firm",
+    plan: subscription || additionalSubscriptions.length || activePremiumWithoutSubscription ? "premium" : "free", agentaos_subscription_status: premiumStatusWithoutPlan ? "active" : subscription === "cancelled" ? "canceled" : subscription ? "active" : "", payment_status: "active", delete_token_hash: "hashed-delete-token",
+    delete_token_expires: new Date(now.getTime() + 3_600_000), agentaos_subscription_id: subscription && !missingSubscriptionId ? "sub-delete-1" : ""
+  };
+  const user = { _id: "user-delete-1", role: "pro", name: "Pro", email: "pro@example.test", password_hash: "hash", session_token: "session" };
+  const makeSubscriptionRecord = ({ id, status = "active", scheduled = false } = {}) => ({
+    provider_subscription_id: id, firm_id: firm._id, user_id: user._id, product_id: "premium-link",
+    provider_status: status, current_period_end: status === "canceled" ? new Date(now.getTime() - 1000) : periodEnd,
+    cancel_at_period_end: scheduled, lock_fence: 0
+  });
+  const makeProviderSubscription = (row) => ({
+    id: row.provider_subscription_id, linkId: "premium-link", status: row.provider_status,
+    currentPeriodEnd: row.current_period_end, cancelAtPeriodEnd: row.cancel_at_period_end
+  });
+  const primaryRecord = subscription ? makeSubscriptionRecord({ id: "sub-delete-1", status: subscription === "cancelled" ? "canceled" : "active", scheduled: subscription === "scheduled" }) : null;
+  const subscriptionRecord = primaryRecord;
+  const payments = new Map([["payment-existing", { provider_transaction_id: "payment-existing", firm_id: firm._id }]]);
+  const subscriptionRows = [primaryRecord, ...additionalSubscriptions.map((row) => makeSubscriptionRecord(row))].filter(Boolean);
+  const subscriptionHistory = new Map(subscriptionRows.map((row) => [row.provider_subscription_id, row]));
+  const providerSubscriptions = new Map(subscriptionRows.map((row) => [row.provider_subscription_id, { ...makeProviderSubscription(row), ...(providerSubscriptionOverrides[row.provider_subscription_id] || {}) }]));
+  let cancellationCalls = 0;
+  const cancellationIds = [];
+  let localDeleteFailure = failLocalDeleteOnce;
+  let notificationsDeleted = 0;
+  let currentDeleteLock = "";
+  const app = createAppMock();
+  const logs = [];
+
+  const projectFirma = (selection) => Object.fromEntries(String(selection).split(/\s+/).filter((key) => Object.hasOwn(firm, key)).map((key) => [key, firm[key]]));
+  const Firma = {
+    findOne: (query) => ({ select: (selection) => ({ lean: async () => query.delete_token_hash === firm.delete_token_hash && firm.delete_token_expires > new Date() ? projectFirma(selection) : null }) }),
+    findOneAndUpdate: (query, update) => {
+      if (query.delete_token_hash) return { select: (selection) => ({ lean: async () => {
+        const lockUntil = firm.deletion_lock_until ? new Date(firm.deletion_lock_until) : null;
+        if (query._id !== firm._id || firm.delete_token_hash !== query.delete_token_hash || firm.delete_token_expires <= new Date() || (lockUntil && lockUntil > new Date())) return null;
+        Object.assign(firm, update.$set);
+        currentDeleteLock = firm.deletion_lock_token;
+        return projectFirma(selection);
+      } }) };
+      return (async () => {
+        if (query._id !== firm._id || (firm.payment_lock_until && new Date(firm.payment_lock_until) > new Date())) return null;
+        Object.assign(firm, update.$set);
+        return { ...firm };
+      })();
+    },
+    updateOne: async (query, update) => {
+      if (query._id !== firm._id) return { matchedCount: 0 };
+      if (query.deletion_lock_token && firm.deletion_lock_token !== query.deletion_lock_token) return { matchedCount: 0 };
+      if (query.delete_token_hash && firm.delete_token_hash !== query.delete_token_hash) return { matchedCount: 0 };
+      if (query.payment_lock_token && firm.payment_lock_token !== query.payment_lock_token) return { matchedCount: 0 };
+      if (localDeleteFailure && update.$set?.deleted_at) {
+        localDeleteFailure = false;
+        throw new Error("temporary local deletion persistence failure");
+      }
+      if (update.$set) Object.assign(firm, update.$set);
+      if (update.$unset) for (const key of Object.keys(update.$unset)) delete firm[key];
+      return { matchedCount: 1 };
+    }
+  };
+  const User = { updateOne: async (query, update) => {
+    if (query._id !== user._id) return { matchedCount: 0 };
+    Object.assign(user, update.$set || {});
+    for (const key of Object.keys(update.$unset || {})) delete user[key];
+    return { matchedCount: 1 };
+  } };
+  const Notification = { deleteMany: async () => { notificationsDeleted += 1; return { deletedCount: 1 }; } };
+  const AgentaSubscription = {
+    findOne: (query) => ({ lean: async () => query.provider_subscription_id ? subscriptionHistory.get(query.provider_subscription_id) || null : [...subscriptionHistory.values()].find((row) => row.firm_id === query.firm_id && row.user_id === query.user_id && row.product_id === query.product_id) || null }),
+    find: (query) => ({ lean: async () => [...subscriptionHistory.values()].filter((row) => row.firm_id === query.firm_id && row.user_id === query.user_id && row.product_id === query.product_id) }),
+    findOneAndUpdate: async (query, update) => {
+      const row = subscriptionHistory.get(query.provider_subscription_id);
+      if (!row || (row.lock_until && new Date(row.lock_until) > new Date())) return null;
+      Object.assign(row, update.$set);
+      if (update.$inc) for (const [key, value] of Object.entries(update.$inc)) row[key] = Number(row[key] || 0) + value;
+      return { ...row };
+    },
+    updateOne: async (query, update) => {
+      const row = subscriptionHistory.get(query.provider_subscription_id);
+      if (!row) return { matchedCount: 0 };
+      if (query.lock_token && row.lock_token !== query.lock_token) return { matchedCount: 0 };
+      if (update.$set) Object.assign(row, update.$set);
+      if (update.$unset) for (const key of Object.keys(update.$unset)) delete row[key];
+      if (update.$inc) for (const [key, value] of Object.entries(update.$inc)) row[key] = Number(row[key] || 0) + value;
+      return { matchedCount: 1 };
+    }
+  };
+  const AgentaOS = { subscriptions: {
+    list: async () => ({ items: [...providerSubscriptions.values()].filter((item) => item.id !== unverifiedSubscriptionId).map((item) => ({ ...item })), hasMore: false }),
+    cancel: async (id, options) => {
+      cancellationCalls += 1;
+      cancellationIds.push(id);
+      assert.deepEqual(options, { atPeriodEnd: true });
+      if (waitForCancellation) await waitForCancellation();
+      if (failCancellation || id === failCancellationId) throw new Error("simulated provider cancellation failure");
+      const providerSubscription = providerSubscriptions.get(id);
+      providerSubscription.cancelAtPeriodEnd = true;
+      return { status: providerSubscription.status, currentPeriodEnd: providerSubscription.currentPeriodEnd, cancelAtPeriodEnd: true };
+    }
+  } };
+  registerAccountDeletionRoutes({
+    app, emailActionLimiter: createNoopMiddleware(), Firma, User, Notification, AgentaOS,
+    AgentaSubscription, products: AGENTA_PRODUCTS, sha256Hex: (token) => `hashed-${token}`,
+    getCookieValue: () => "", clearCookie: () => {}, COOKIE_NAMES: { deleteSession: "delete-session" },
+    errorWithTime: (label, detail) => logs.push({ label, detail })
+  });
+  const request = (token = "delete-token") => runRoute(app.route("POST", "/delete-confirm"), { body: { token }, headers: {} });
+  return {
+    request, app, firm, user, subscriptionRecord, subscriptionHistory, payments, providerSubscriptions, cancellationIds,
+    get cancellationCalls() { return cancellationCalls; }, get notificationsDeleted() { return notificationsDeleted; },
+    get currentDeleteLock() { return currentDeleteLock; }, logs, periodEnd
+  };
+}
+
 async function sendAgentaEvent(harness, { id = crypto.randomUUID(), type = "checkout.session.completed", data, loadLatestSubscription }) {
   return processAgentaOSWebhook({
     event: { id, type, business: "test-business", data: { livemode: false, ...data } },
@@ -1620,6 +1738,228 @@ test("AgentaOS pay-now checkout preserves its email-token session gate", async (
   const allowed = await runRoute(app.route("GET", "/agentaos/pay-now/checkout"), { query: { plan: "premium" }, validPaySession: true });
   assert.equal(allowed.body.checkoutUrl, "https://app.agentaos.ai/pay/paynow");
   assert.equal(paidNowFirm, "firm-1");
+});
+
+test("professional deletion schedules active Premium cancellation before soft deletion and preserves history", async () => {
+  const h = createAccountDeletionHarness();
+  const res = await h.request();
+  assert.equal(res.body.success, true, JSON.stringify({ body: res.body, logs: h.logs }));
+  assert.equal(h.cancellationCalls, 1);
+  assert.equal(h.subscriptionRecord.cancel_at_period_end, true);
+  assert.equal(new Date(h.subscriptionRecord.current_period_end).getTime(), h.periodEnd.getTime());
+  assert.ok(h.firm.deleted_at);
+  assert.equal(h.firm.payment_status, "expired");
+  assert.equal(h.user.name, "Deleted");
+  assert.equal(h.notificationsDeleted, 1);
+  assert.equal(h.subscriptionHistory.size, 1);
+  assert.equal(h.payments.size, 1);
+});
+
+test("AgentaOS cancellation failure leaves Firma, User, and deletion token untouched", async () => {
+  const h = createAccountDeletionHarness({ failCancellation: true });
+  const res = await h.request();
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.error_code, "PREMIUM_CANCELLATION_UNCONFIRMED");
+  assert.match(res.body.error, /Premium cancellation could not be confirmed/);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.payment_status, "active");
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+  assert.equal(h.notificationsDeleted, 0);
+  assert.equal(h.subscriptionRecord.cancel_at_period_end, false);
+  assert.ok(h.logs.some((entry) => entry.label.includes("PREMIUM CANCELLATION UNCONFIRMED")));
+});
+
+test("professional deletion does not repeat an already scheduled Premium cancellation", async () => {
+  const h = createAccountDeletionHarness({ subscription: "scheduled" });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.equal(h.cancellationCalls, 0);
+  assert.equal(h.firm.deleted_at instanceof Date, true);
+  assert.equal(h.subscriptionRecord.cancel_at_period_end, true);
+});
+
+test("professional deletion without an AgentaOS subscription completes normally", async () => {
+  const h = createAccountDeletionHarness({ subscription: null });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.equal(h.cancellationCalls, 0);
+  assert.ok(h.firm.deleted_at);
+  assert.equal(h.user.name, "Deleted");
+});
+
+test("professional deletion fails safely when active Premium has no verifiable subscription link", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, activePremiumWithoutSubscription: true });
+  const res = await h.request();
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.error_code, "PREMIUM_CANCELLATION_UNCONFIRMED");
+  assert.match(res.body.error, /Premium cancellation could not be confirmed/);
+  assert.equal(h.cancellationCalls, 0);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.payment_status, "active");
+  assert.equal(h.firm.plan, "premium");
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+  assert.equal(h.notificationsDeleted, 0);
+});
+
+test("professional deletion finds and cancels active Premium record when Firma subscription id is missing", async () => {
+  const h = createAccountDeletionHarness({ missingSubscriptionId: true });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.equal(h.cancellationCalls, 1);
+  assert.equal(h.subscriptionRecord.cancel_at_period_end, true);
+  assert.ok(h.firm.deleted_at);
+});
+
+test("professional deletion cancels an older active subscription even when a newer history record is terminal", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, additionalSubscriptions: [
+    { id: "sub-new-terminal", status: "canceled" },
+    { id: "sub-old-active", status: "active" }
+  ] });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.deepEqual(h.cancellationIds, ["sub-old-active"]);
+  assert.equal(h.subscriptionHistory.size, 2);
+  assert.equal(h.providerSubscriptions.get("sub-new-terminal").cancelAtPeriodEnd, false);
+  assert.equal(h.providerSubscriptions.get("sub-old-active").cancelAtPeriodEnd, true);
+});
+
+test("professional deletion cancels every active matching Premium subscription", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, additionalSubscriptions: [
+    { id: "sub-active-a", status: "active" },
+    { id: "sub-active-b", status: "trialing" }
+  ] });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.deepEqual(new Set(h.cancellationIds), new Set(["sub-active-a", "sub-active-b"]));
+  assert.equal(h.cancellationCalls, 2);
+  assert.equal(h.subscriptionHistory.size, 2);
+});
+
+test("professional deletion skips scheduled subscriptions and cancels other active matches", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, additionalSubscriptions: [
+    { id: "sub-already-scheduled", status: "active", scheduled: true },
+    { id: "sub-still-renewing", status: "past_due" }
+  ] });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.deepEqual(h.cancellationIds, ["sub-still-renewing"]);
+  assert.equal(h.providerSubscriptions.get("sub-already-scheduled").cancelAtPeriodEnd, true);
+  assert.equal(h.providerSubscriptions.get("sub-still-renewing").cancelAtPeriodEnd, true);
+});
+
+test("professional deletion stops before cancellation if any matching provider subscription cannot be verified", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, unverifiedSubscriptionId: "sub-unverifiable", additionalSubscriptions: [
+    { id: "sub-verifiable", status: "active" },
+    { id: "sub-unverifiable", status: "active" }
+  ] });
+  const res = await h.request();
+  assert.equal(res.statusCode, 502);
+  assert.equal(h.cancellationCalls, 0);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+  assert.equal(h.subscriptionHistory.size, 2);
+});
+
+test("professional deletion remains blocked if cancellation of any matching subscription fails", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, failCancellationId: "sub-second-fails", additionalSubscriptions: [
+    { id: "sub-first-succeeds", status: "active" },
+    { id: "sub-second-fails", status: "active" }
+  ] });
+  const res = await h.request();
+  assert.equal(res.statusCode, 502);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+  assert.equal(h.subscriptionHistory.size, 2);
+  assert.equal(h.payments.size, 1);
+});
+test("professional deletion uses projected AgentaOS status to fail closed for a potentially renewable Free-plan record", async () => {
+  const h = createAccountDeletionHarness({ subscription: null, premiumStatusWithoutPlan: true });
+  const res = await h.request();
+  assert.equal(res.statusCode, 502);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+});
+
+test("professional deletion persists provider-confirmed terminal state from a stale local record", async () => {
+  const terminalEnd = new Date(Date.now() - 2000);
+  const h = createAccountDeletionHarness({ subscription: "active", providerSubscriptionOverrides: {
+    "sub-delete-1": { status: "canceled", currentPeriodEnd: terminalEnd, cancelAtPeriodEnd: false }
+  } });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.equal(h.cancellationCalls, 0);
+  assert.equal(h.subscriptionRecord.provider_status, "canceled");
+  assert.equal(new Date(h.subscriptionRecord.current_period_end).getTime(), terminalEnd.getTime());
+  assert.equal(h.subscriptionRecord.cancel_at_period_end, false);
+});
+test("professional deletion with an already cancelled subscription completes without another cancellation", async () => {
+  const h = createAccountDeletionHarness({ subscription: "cancelled" });
+  const res = await h.request();
+  assert.equal(res.body.success, true);
+  assert.equal(h.cancellationCalls, 0);
+  assert.ok(h.firm.deleted_at);
+  assert.equal(h.subscriptionRecord.provider_status, "canceled");
+});
+
+test("deletion can safely retry after provider cancellation succeeds but local soft deletion fails", async () => {
+  const h = createAccountDeletionHarness({ failLocalDeleteOnce: true });
+  const first = await h.request();
+  assert.equal(first.statusCode, 500);
+  assert.equal(h.cancellationCalls, 1);
+  assert.equal(h.firm.deleted_at, undefined);
+  assert.equal(h.firm.delete_token_hash, "hashed-delete-token");
+  assert.equal(h.user.name, "Pro");
+
+  const retry = await h.request();
+  assert.equal(retry.body.success, true);
+  assert.equal(h.cancellationCalls, 1);
+  assert.ok(h.firm.deleted_at);
+  assert.equal(h.user.name, "Deleted");
+});
+
+test("concurrent deletion confirmations cannot issue duplicate Premium cancellation", async () => {
+  let releaseCancellation;
+  let enteredCancellation;
+  const cancellationEntered = new Promise((resolve) => { enteredCancellation = resolve; });
+  const waitForCancellation = new Promise((resolve) => { releaseCancellation = resolve; });
+  const h = createAccountDeletionHarness({ waitForCancellation: async () => { enteredCancellation(); await waitForCancellation; } });
+  const firstPromise = h.request();
+  await cancellationEntered;
+  const second = await h.request();
+  assert.equal(second.statusCode, 409);
+  releaseCancellation();
+  const first = await firstPromise;
+  assert.equal(first.body.success, true);
+  assert.equal(h.cancellationCalls, 1);
+  assert.ok(h.firm.deleted_at);
+});
+
+test("subscription webhook updates cannot make a soft-deleted professional public again", async () => {
+  const deletedAt = new Date();
+  const h = createAgentaHarness({ state: {
+    firms: new Map([["firm-1", { _id: "firm-1", owner_user_id: "user-1", name: "Deleted firm", deleted_at: deletedAt, plan: "free", payment_status: "expired" }]]),
+    subscriptions: new Map([["sub-deleted-firm", { provider_subscription_id: "sub-deleted-firm", firm_id: "firm-1", user_id: "user-1", product_id: "premium-link", provider_status: "active", event_ids: [], lock_fence: 0 }]])
+  } });
+  const end = new Date(Date.now() + 86_400_000).toISOString();
+  const result = await sendAgentaEvent(h, { type: "subscription.updated", data: {
+    id: "sub-deleted-firm", linkId: "premium-link", status: "active", currency: "EUR", amountMinor: 2000,
+    currentPeriodEnd: end, cancelAtPeriodEnd: false
+  }, loadLatestSubscription: async () => ({
+    id: "sub-deleted-firm", linkId: "premium-link", status: "active", currency: "EUR", unitAmountMinor: 2000,
+    currentPeriodEnd: end, cancelAtPeriodEnd: false
+  }) });
+  assert.equal(result.status, 200);
+  const firm = h.firms.get("firm-1");
+  assert.equal(firm.deleted_at, deletedAt);
+  assert.equal(isRealFirmRecord(firm), false);
+  const source = await readFile("server.js", "utf8");
+  assert.match(source, /const notDeleted = \{\s*\$or: \[\{ deleted_at: \{ \$exists: false \} \}, \{ deleted_at: null \}\]/);
+  assert.equal(firm.payment_status, "active");
 });
 
 let failures = 0;

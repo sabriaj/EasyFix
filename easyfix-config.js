@@ -1,4 +1,8 @@
 (function initEasyFixConfig() {
+  const consentScript = document.createElement("script");
+  consentScript.src = new URL("analytics-consent.js", document.currentScript.src).href;
+  document.head.append(consentScript);
+
   const pathname = String(window.location.pathname || "/");
   const host = String(window.location.hostname || "").toLowerCase();
   const configuredBasePath = String(window.localStorage.getItem("easyfix_base_path_override") || "").trim();

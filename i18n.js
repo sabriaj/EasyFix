@@ -2,6 +2,12 @@
 (function () {
   const DICT = {
     sq: {
+      analytics_consent_title: "Analitikat opsionale",
+      analytics_consent_description: "Me lejen tënde, Google Analytics na ndihmon të kuptojmë si përdoret EasyFix. Faqja funksionon edhe pa analitika.",
+      analytics_consent_settings: "Cilësimet e kukive",
+      analytics_consent_accept: "Prano analitikat",
+      analytics_consent_reject: "Refuzo analitikat",
+      analytics_consent_unavailable: "Zgjedhja nuk u ruajt. Analitikat janë të çaktivizuara në këtë faqe.",
       appName: "EasyFix",
       nav_register: "Regjistrohu",
       nav_contact: "Kontakt",
@@ -484,6 +490,12 @@ credits_pack_10_title: "10 Kredi",
     },
 
     mk: {
+      analytics_consent_title: "Изборна аналитика",
+      analytics_consent_description: "Со ваша дозвола, Google Analytics ни помага да разбереме како се користи EasyFix. Веб-страницата работи и без аналитика.",
+      analytics_consent_settings: "Поставки за колачиња",
+      analytics_consent_accept: "Прифати аналитика",
+      analytics_consent_reject: "Одбиј аналитика",
+      analytics_consent_unavailable: "Изборот не е зачуван. Аналитиката е исклучена на оваа страница.",
       appName: "EasyFix",
       nav_register: "Регистрирај се",
       nav_contact: "Контакт",
@@ -961,6 +973,12 @@ credits_pack_10_title: "10 Кредити",
     },
 
     en: {
+      analytics_consent_title: "Optional analytics",
+      analytics_consent_description: "With your permission, Google Analytics helps us understand how EasyFix is used. The website works without analytics.",
+      analytics_consent_settings: "Cookie settings",
+      analytics_consent_accept: "Accept analytics",
+      analytics_consent_reject: "Reject analytics",
+      analytics_consent_unavailable: "Your choice could not be saved. Analytics is disabled on this page.",
       appName: "EasyFix",
       nav_register: "Register",
       nav_contact: "Contact",
@@ -1464,8 +1482,7 @@ credits_pack_10_title: "10 Credits",
     window.dispatchEvent(new CustomEvent("easyfix:languagechange", { detail: { lang: l } }));
   }
 
-  function t(key, vars) {
-    const lang = getLang();
+  function t(key, vars, lang = getLang()) {
     const str =
       (DICT[lang] && DICT[lang][key]) ||
       (DICT.sq && DICT.sq[key]) ||
@@ -1612,5 +1629,5 @@ credits_pack_10_title: "10 Credits",
     setLangButtonsUI
   };
 
-  setLang(getLang());
+  if (!document.currentScript?.dataset.consentOnly) setLang(getLang());
 })();

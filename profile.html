@@ -85,6 +85,7 @@ const { getUser, setUser, clearUser, apiFetch, translateApiError } = window.EASY
 const { applyTranslations, categoryLabel, normalizeCategoryKey, t } = window.EASYFIX_I18N;
 let currentFirm = null;
 let currentReviews = [];
+let ownReview = null;
 let pendingReviewStatus = "";
 let selectedReviewRating = 5;
 
@@ -102,7 +103,7 @@ function escapeHtml(value) {
 
 function getFirmId() {
   const params = new URLSearchParams(window.location.search);
-  return String(params.get("id") || params.get("firmId") || params.get("firm_id") || params.get("owner_user_id") || "").trim();
+  return String(params.get("id") || params.get("firmId") || params.get("firm_id") || "").trim();
 }
 
 function getLocalReviewsKey(firmId) {
@@ -137,11 +138,9 @@ function getReviewSummary(reviews = []) {
 
 function mergeLocalReviews(firmId, remoteReviews = []) {
   const merged = Array.isArray(remoteReviews) ? [...remoteReviews] : [];
-  const seen = new Set(merged.map(review => String(review.reviewer_user_id || "")));
-
+  const ownId = String(getUser()?.id || "");
   getLocalReviews(firmId).forEach(review => {
-    const key = String(review.reviewer_user_id || "");
-    if (key && seen.has(key)) return;
+    if (ownReview && ownId === String(review.reviewer_user_id)) return;
     merged.push(review);
   });
 
@@ -185,27 +184,29 @@ async function readJsonResponse(res) {
 }
 
 async function fetchReviewsForFirm(firm) {
-  const ids = Array.from(new Set([
-    firm?._id,
-    firm?.id,
-    firm?._firmId,
-    firm?.owner_user_id
-  ].map(normalizeFirmId).filter(Boolean)));
+  const id = normalizeFirmId(firm?._id);
+  if (!id) return null;
 
-  for (const id of ids) {
-    try {
-      const res = await fetch(`${API_URL}/firms/${encodeURIComponent(id)}/reviews`);
-      const data = await readJsonResponse(res);
-      if (!res.ok || !data?.success) continue;
-
-      return {
-        reviews: Array.isArray(data.reviews) ? data.reviews : [],
-        averageRating: Number(data.averageRating || 0),
-        reviewCount: Number(data.count || data.reviewCount || 0)
-      };
-    } catch {}
+  try {
+    const res = await fetch(`${API_URL}/firms/${encodeURIComponent(id)}/reviews?view=public`, { cache: "no-store" });
+    const data = await readJsonResponse(res);
+    if (!res.ok || !data?.success) return null;
+    return {
+      reviews: Array.isArray(data.reviews) ? data.reviews : [],
+      averageRating: Number(data.averageRating || 0),
+      reviewCount: Number(data.count || data.reviewCount || 0)
+    };
+  } catch {
+    return null;
   }
+}
 
+async function fetchOwnReview(firmId) {
+  if (getUser()?.role !== "client") return null;
+  try {
+    const res = await apiFetch(`${API_URL}/firms/${encodeURIComponent(firmId)}/reviews/me`, { cache: "no-store" });
+    if (res.ok) return (await readJsonResponse(res)).review || null;
+  } catch {}
   return null;
 }
 
@@ -279,14 +280,21 @@ function normalizeFirmForProfile(firm) {
   const firmId = normalizeFirmId(firm._id || firm.id || firm._firmId);
   if (!firmId) return null;
   return {
-    ...firm,
-    _id: firmId
+    _id: firmId,
+    name: firm.name,
+    city: firm.city,
+    categories: firm.categories,
+    category: firm.category,
+    description: firm.description,
+    logoUrl: firm.logoUrl,
+    photos: firm.photos
   };
 }
 
 function getStoredSelectedFirm(targetId = "") {
   try {
-    const saved = JSON.parse(sessionStorage.getItem("easyfix_selected_firm_profile") || "null");
+    sessionStorage.removeItem("easyfix_selected_firm_profile");
+    const saved = JSON.parse(sessionStorage.getItem("easyfix_selected_public_firm") || "null");
     const firm = normalizeFirmForProfile(saved?.firm);
     if (!firm) return null;
 
@@ -296,15 +304,7 @@ function getStoredSelectedFirm(targetId = "") {
     const safeTarget = normalizeFirmId(targetId);
     if (!safeTarget) return firm;
 
-    const matches = [
-      firm._id,
-      firm.id,
-      firm._firmId,
-      firm.owner_user_id,
-      firm.email
-    ].some(value => normalizeFirmId(value) === safeTarget);
-
-    return matches ? firm : null;
+    return firm._id === safeTarget ? firm : null;
   } catch {
     return null;
   }
@@ -314,15 +314,7 @@ function findFirmInList(firms, targetId) {
   const safeTarget = normalizeFirmId(targetId);
   if (!safeTarget) return null;
 
-  return (Array.isArray(firms) ? firms : []).find(firm => {
-    return [
-      firm?._id,
-      firm?.id,
-      firm?._firmId,
-      firm?.owner_user_id,
-      firm?.email
-    ].some(value => normalizeFirmId(value) === safeTarget);
-  }) || null;
+  return (Array.isArray(firms) ? firms : []).find(firm => normalizeFirmId(firm?._id) === safeTarget) || null;
 }
 
 async function loadFirmFromList(targetId) {
@@ -332,9 +324,9 @@ async function loadFirmFromList(targetId) {
     let data = null;
     try {
       const url = country
-        ? `${API_URL}/firms?country=${encodeURIComponent(country)}`
-        : `${API_URL}/firms`;
-      const res = await fetch(url);
+        ? `${API_URL}/firms?view=public&country=${encodeURIComponent(country)}`
+        : `${API_URL}/firms?view=public`;
+      const res = await fetch(url, { cache: "no-store" });
       data = await readJsonResponse(res);
       if (!res.ok || !Array.isArray(data)) continue;
     } catch {
@@ -550,7 +542,8 @@ function renderReviewForm() {
     return;
   }
 
-  const existing = currentReviews.find(review => String(review.reviewer_user_id) === String(user.id));
+  const existing = ownReview || getLocalReviews(currentFirm._id)
+    .find(review => String(review.reviewer_user_id) === String(user.id));
   selectedReviewRating = Number(existing?.rating || selectedReviewRating || 5);
   box.innerHTML = `
     <h2 class="text-xl font-extrabold text-gray-900">${existing ? t("review_update") : t("review_leave")}</h2>
@@ -635,6 +628,8 @@ async function submitReview() {
       return;
     }
 
+    saveLocalReviews(currentFirm._id, getLocalReviews(currentFirm._id)
+      .filter(review => String(review.reviewer_user_id) !== String(user.id)));
     pendingReviewStatus = data.created ? t("review_sent_success") : t("review_updated_success");
     await loadProfile();
   } catch (err) {
@@ -645,7 +640,7 @@ async function submitReview() {
   }
 }
 
-function renderProfile(data) {
+function renderProfile(data, preview = false) {
   currentFirm = data.firm;
   const photos = Array.isArray(currentFirm.photos) ? currentFirm.photos : [];
   const logo = currentFirm.logoUrl || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
@@ -664,7 +659,7 @@ function renderProfile(data) {
   document.getElementById("logoBox").innerHTML = `<img src="${escapeHtml(logo)}" class="w-full h-full object-cover" alt="">`;
   document.getElementById("firmName").textContent = currentFirm.name || "";
   document.getElementById("firmCategories").textContent = getCategories(currentFirm);
-  document.getElementById("firmLocation").textContent = [currentFirm.city, currentFirm.address].filter(Boolean).join(" · ");
+  document.getElementById("firmLocation").textContent = currentFirm.city || "";
   document.getElementById("firmDescription").textContent = currentFirm.description || "";
 
   const grid = document.getElementById("photosGrid");
@@ -672,50 +667,47 @@ function renderProfile(data) {
     ? photos.map(src => `<div class="rounded-2xl overflow-hidden border border-gray-100 bg-gray-50"><img src="${escapeHtml(src)}" class="w-full h-36 object-cover" alt=""></div>`).join("")
     : `<div class="col-span-full text-sm text-gray-500">${t("photos_empty")}</div>`;
 
+  if (preview) return;
   renderContact();
   renderReviews(mergedReviews, reviewSummary.averageRating, reviewSummary.count);
   renderReviewForm();
 }
 
 async function loadProfile() {
-  const firmId = getFirmId();
-  const storedFirm = getStoredSelectedFirm(firmId);
+  const requestedId = getFirmId();
+  const storedFirm = getStoredSelectedFirm(requestedId);
+  const firmId = requestedId || storedFirm?._id;
 
   if (!firmId && !storedFirm) {
     showError(t("profile_not_found"));
     return;
   }
 
-  if (storedFirm) {
-    const storedData = await hydrateProfileReviews({
-      success: true,
-      firm: storedFirm,
-      reviews: [],
-      averageRating: Number(storedFirm.averageRating || storedFirm.rating_average || 0),
-      reviewCount: Number(storedFirm.reviewCount || storedFirm.review_count || 0)
-    });
-    renderProfile(storedData);
+  if (storedFirm && !currentFirm) {
+    renderProfile({ firm: storedFirm }, true);
     document.getElementById("loadingBox").classList.add("hidden");
     document.getElementById("errorBox").classList.add("hidden");
     document.getElementById("profileBox").classList.remove("hidden");
-    if (!firmId) return;
   }
 
   try {
-    const res = await fetch(`${API_URL}/firms/${encodeURIComponent(firmId)}`);
+    const res = await fetch(`${API_URL}/firms/${encodeURIComponent(firmId)}?view=public`, { cache: "no-store" });
     let data = await readJsonResponse(res);
 
     if (!res.ok || !data.success || !data.firm) {
       const fallbackData = await loadFirmFromList(firmId);
       if (!fallbackData) {
-        if (storedFirm) return;
         showError(data.error_code === "NOT_FOUND" ? t("profile_not_found") : translateApiError(data.error_code, "api_server_error"));
         return;
       }
       data = fallbackData;
     }
 
-    const hydratedData = await hydrateProfileReviews(data);
+    const [hydratedData, review] = await Promise.all([
+      hydrateProfileReviews(data),
+      fetchOwnReview(data.firm._id)
+    ]);
+    ownReview = review;
     renderProfile(hydratedData);
     document.getElementById("loadingBox").classList.add("hidden");
     document.getElementById("errorBox").classList.add("hidden");

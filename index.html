@@ -627,7 +627,7 @@ card.setAttribute("tabindex", "0");
 
 const catLabels = (f._catKeys || []).map(k => categoryLabel(k)).join(", ");
 const ratingSummary = getFirmRatingSummary(f);
-card.dataset.email = (f.email || "").toLowerCase();
+card.dataset.firmId = firmId;
 card.addEventListener("click", () => {
   openFirmProfile(f);
 });
@@ -652,7 +652,7 @@ card.addEventListener("keydown", (event) => {
 
         <div class="flex items-start gap-2 text-xs text-gray-500 font-medium mb-4">
           <i class="fas fa-map-marker-alt mt-0.5 text-gray-400"></i>
-          <span>${f.city || f.address}</span>
+          <span>${f.city || ""}</span>
         </div>
 
         ${ratingSummary.reviewCount ? `
@@ -708,16 +708,26 @@ card.addEventListener("keydown", (event) => {
   applyTranslations(container);
 }
 
+try {
+  sessionStorage.removeItem("easyfix_selected_firm_profile");
+} catch {}
+
 function saveSelectedFirmForProfile(firm) {
   try {
     const firmId = String(firm?._firmId || firm?._id || firm?.id || "").trim();
     if (!firmId) return;
 
-    sessionStorage.setItem("easyfix_selected_firm_profile", JSON.stringify({
+    sessionStorage.setItem("easyfix_selected_public_firm", JSON.stringify({
       savedAt: Date.now(),
       firm: {
-        ...firm,
-        _id: firmId
+        _id: firmId,
+        name: firm.name,
+        city: firm.city,
+        categories: firm.categories,
+        category: firm.category,
+        description: firm.description,
+        logoUrl: firm.logoUrl,
+        photos: firm.photos
       }
     }));
   } catch {}
@@ -771,7 +781,7 @@ document.getElementById("nearMeBtn").addEventListener("click", () => {
 
   navigator.geolocation.getCurrentPosition(async (pos) => {
     try {
-      const res = await fetch(`${API_URL}/firms/near?country=${encodeURIComponent(activeCountry)}&lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&radius_km=${NEAR_RADIUS_KM}`);
+      const res = await fetch(`${API_URL}/firms/near?view=public&country=${encodeURIComponent(activeCountry)}&lat=${pos.coords.latitude}&lng=${pos.coords.longitude}&radius_km=${NEAR_RADIUS_KM}`, { cache: "no-store" });
       const data = await res.json();
       allFirms = data.map(normalizeCategories).sort(sortFirms);
       nearMode = true;
@@ -835,10 +845,10 @@ function renderRatingStars(rating) {
 
 function focusFirmFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const focusEmail = params.get("focus");
+  const focusId = params.get("focus");
 
-  if (focusEmail) {
-    const targetCard = document.querySelector(`[data-email="${focusEmail.toLowerCase()}"]`);
+  if (focusId) {
+    const targetCard = document.querySelector(`[data-firm-id="${CSS.escape(focusId)}"]`);
     if (targetCard) {
       targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
       targetCard.classList.add("ring-4", "ring-brand-500", "scale-105", "z-10");
@@ -856,7 +866,7 @@ async function init() {
   updateCountryPill();
 
   try {
-    const res = await fetch(`${API_URL}/firms?country=${encodeURIComponent(activeCountry)}`);
+    const res = await fetch(`${API_URL}/firms?view=public&country=${encodeURIComponent(activeCountry)}`, { cache: "no-store" });
     const data = await res.json();
     allFirms = data.map(normalizeCategories).sort(sortFirms);
     document.getElementById("loadingGrid").classList.add("hidden");

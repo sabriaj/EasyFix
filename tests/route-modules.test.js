@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import crypto from "crypto";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 
 import { registerAdminRoutes } from "../lib/admin-routes.js";
 import { createRequireUserSession, getSessionTokenFromRequest, requireRole } from "../lib/auth.js";
@@ -9,6 +10,8 @@ import { registerAccountDeletionRoutes } from "../lib/account-deletion.js";
 import { runCleanup } from "../lib/maintenance.js";
 import { registerOwnerRoutes } from "../lib/owner-routes.js";
 import { registerPayNowRoutes } from "../lib/pay-now-routes.js";
+import { registerPublicListingRoutes } from "../lib/public-listing-routes.js";
+import { sendError } from "../lib/http.js";
 import { processPaymentWebhook } from "../lib/payment-webhook.js";
 import { cancelPremiumForAccountDeletion, createAgentaProductHelpers, handleAgentaOSWebhook, processAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "../lib/agentaos-payments.js";
 import { AgentaOS } from "@agentaos/pay";
@@ -41,6 +44,10 @@ function createResponse() {
   return {
     statusCode: 200,
     body: undefined,
+    headers: {},
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -60,9 +67,12 @@ async function runRoute(handlers, req) {
     if (!handler) return res;
 
     if (handler.length >= 3) {
-      await handler(req, res, async () => {
-        await dispatch(index + 1);
+      let downstream;
+      await handler(req, res, () => {
+        downstream = dispatch(index + 1);
+        return downstream;
       });
+      await downstream;
       return res;
     }
 
@@ -611,7 +621,7 @@ test("check-status returns firm visibility for valid email lookup", async () => 
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
-  assert.equal(res.body.firma.email, "firm@example.com");
+  assert.deepEqual(Object.keys(res.body.firma).sort(), ["_id", "country", "is_visible", "plan"]);
   assert.equal(res.body.firma.is_visible, true);
 });
 
@@ -667,22 +677,27 @@ test("contact unlock spends one credit and returns firm contact", async () => {
   assert.deepEqual(createdUnlock, { user_id: "user-1", firm_id: "firm-1" });
 });
 
-test("contact unlock duplicate fallback returns already unlocked", async () => {
+test("contact unlock duplicate fallback restores its debit and returns already unlocked", async () => {
   const duplicateError = new Error("duplicate");
   duplicateError.code = 11000;
+  let credits = 3;
 
   const result = await unlockFirmContact({
     body: { userId: "user-2", firmId: "firm-2" },
     authUser: { _id: "user-2" },
     User: {
-      findById() {
-        return {
-          _id: "user-2",
-          credits: 3,
-          lean: async () => ({ _id: "user-2", credits: 3 })
-        };
+      findById: async () => ({ _id: "user-2", credits }),
+      findByIdAndUpdate(id, update, options) {
+        assert.equal(id, "user-2");
+        assert.deepEqual(update, { $inc: { credits: 1 } });
+        assert.deepEqual(options, { new: true });
+        credits += update.$inc.credits;
+        return mockQuery({ _id: id, credits });
       },
-      findOneAndUpdate: async () => ({ _id: "user-2", credits: 2 })
+      findOneAndUpdate: async () => {
+        credits -= 1;
+        return { _id: "user-2", credits };
+      }
     },
     Firma: {
       findById() {
@@ -714,6 +729,7 @@ test("contact unlock duplicate fallback returns already unlocked", async () => {
   assert.equal(result.body.success, true);
   assert.equal(result.body.alreadyUnlocked, true);
   assert.equal(result.body.credits, 3);
+  assert.equal(credits, 3);
   assert.equal(result.body.contact.smsLink, "sms:+38970222333");
 });
 
@@ -1957,9 +1973,207 @@ test("subscription webhook updates cannot make a soft-deleted professional publi
   const firm = h.firms.get("firm-1");
   assert.equal(firm.deleted_at, deletedAt);
   assert.equal(isRealFirmRecord(firm), false);
-  const source = await readFile("server.js", "utf8");
-  assert.match(source, /const notDeleted = \{\s*\$or: \[\{ deleted_at: \{ \$exists: false \} \}, \{ deleted_at: null \}\]/);
   assert.equal(firm.payment_status, "active");
+});
+
+function mockQuery(value, onSelect = () => {}, onSort = () => {}) {
+  return {
+    select(fields) { onSelect(fields); return this; },
+    sort(order) { onSort(order); return this; },
+    async lean() { return value; }
+  };
+}
+
+const publicFirmRecord = {
+  _id: "listing-1", name: "Test Listing", city: "Skopje", country: "MK",
+  categories: ["test"], category: "test", description: "Example",
+  logoUrl: "logo", photos: ["a", "b", "c", "d"], plan: "premium",
+  email: "listing@example.test", phone: "private-phone", address: "private-address",
+  owner_user_id: "owner-1", location: { coordinates: [1, 2] },
+  email_otp_hash: "hash", owner_token_hash: "hash", delete_token_hash: "hash",
+  payment_lock_token: "lock", deletion_lock_token: "lock", paid_at: "date",
+  agentaos_customer_id: "private-id", agentaos_subscription_id: "private-id",
+  agentaos_subscription_status: "private-status", payment_status: "active"
+};
+const listingKeys = ["_id", "name", "city", "country", "categories", "category", "description", "logoUrl", "photos", "plan"];
+const reviewKeys = ["reviewer_display_name", "reviewer_avatar_url", "rating", "comment", "createdAt"];
+const reviewRecord = {
+  _id: "review-1", firm_id: "listing-1", reviewer_user_id: "customer-1",
+  reviewer_display_name: "Reviewer", reviewer_avatar_url: "avatar",
+  rating: 4, comment: "Example review", createdAt: "2026-01-01", updatedAt: "2026-01-02"
+};
+
+function publicRouteFixture(firm = publicFirmRecord) {
+  const app = createAppMock();
+  const calls = { projections: [], searches: [], orders: [], reviews: [] };
+  const project = fields => calls.projections.push(fields);
+  const User = { findOne: () => mockQuery({ _id: "customer-1", role: "client" }) };
+  registerPublicListingRoutes({
+    app,
+    Firma: {
+      // Deliberately return the entire record to test serialization independently of projection.
+      find(filters) {
+        calls.searches.push(filters);
+        return mockQuery(firm.deleted_at ? [] : [firm], project, order => calls.orders.push(order));
+      },
+      findById: id => mockQuery(id === firm._id ? firm : null, project)
+    },
+    Review: {
+      find(query) { calls.reviews.push(query); return mockQuery([reviewRecord], project); },
+      findOne(query) { calls.reviews.push(query); return mockQuery(reviewRecord, project); },
+      async aggregate() { return [{ _id: firm._id, averageRating: 4, reviewCount: 1 }]; }
+    },
+    photoLimits: { free: 3, premium: 10 },
+    isValidId: id => Boolean(id),
+    requireUserSession: createRequireUserSession({ User, sendError, errorWithTime: () => {} }),
+    requireRole, errorWithTime: () => {}
+  });
+  return { app, calls };
+}
+
+test("public search and Near Me use narrow projections and serialize only public fields", async () => {
+  const { app, calls } = publicRouteFixture();
+  const search = await runRoute(app.route("GET", "/firms"), { query: { country: "mk" } });
+  const near = await runRoute(app.route("GET", "/firms/near"), { query: { country: "MK", lat: "41", lng: "21", radius_km: "5" } });
+  for (const res of [search, near]) {
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["Cache-Control"], "no-store");
+    assert.deepEqual(Object.keys(res.body[0]).sort(), [...listingKeys, "averageRating", "reviewCount"].sort());
+    assert.equal(res.body[0].plan, "premium");
+    assert.deepEqual(res.body[0].photos, publicFirmRecord.photos);
+    assert.equal(res.body[0].averageRating, 4);
+    assert.equal(res.body[0].reviewCount, 1);
+  }
+  assert.deepEqual(calls.projections, [listingKeys.join(" "), listingKeys.join(" ")]);
+  assert.deepEqual(calls.orders, Array(2).fill({ is_boosted: -1, createdAt: -1 }));
+  assert.deepEqual(calls.searches[0].$and, [
+    { deleted_at: null }, { payment_status: "active" },
+    { name: { $exists: true, $nin: [null, ""] } }, { country: { $in: ["MK", "", null] } }
+  ]);
+  assert.deepEqual(calls.searches[1].$and.at(-1).location.$nearSphere, {
+    $geometry: { type: "Point", coordinates: [21, 41] }, $maxDistance: 5000
+  });
+});
+
+test("public profile and reviews preserve media, dates and aggregates without private fields", async () => {
+  const { app, calls } = publicRouteFixture({ ...publicFirmRecord, plan: "free" });
+  const params = { id: "listing-1" };
+  const profile = await runRoute(app.route("GET", "/firms/:id"), { params });
+  const reviews = await runRoute(app.route("GET", "/firms/:id/reviews"), { params });
+  assert.equal(profile.statusCode, 200);
+  assert.equal(reviews.statusCode, 200);
+  assert.equal(profile.headers["Cache-Control"], "no-store");
+  assert.equal(reviews.headers["Cache-Control"], "no-store");
+  assert.deepEqual(Object.keys(profile.body.firm).sort(), [...listingKeys].sort());
+  assert.deepEqual(profile.body.firm.photos, ["a", "b", "c"]);
+  assert.deepEqual(Object.keys(profile.body.reviews[0]).sort(), [...reviewKeys].sort());
+  assert.deepEqual(profile.body.reviews, reviews.body.reviews);
+  assert.equal(reviews.body.reviews[0].createdAt, reviewRecord.createdAt);
+  assert.equal(profile.body.averageRating, 4);
+  assert.equal(profile.body.reviewCount, 1);
+  assert.equal(reviews.body.count, 1);
+  assert.deepEqual(calls.projections, [
+    listingKeys.join(" ") + " payment_status deleted_at", "-_id " + reviewKeys.join(" "),
+    "_id name payment_status deleted_at", "-_id " + reviewKeys.join(" ")
+  ]);
+  const legacy = await runRoute(app.route("GET", "/firms/:id"), { params: { id: "owner-1" } });
+  assert.equal(legacy.statusCode, 404);
+});
+
+test("deleted listings stay out of search and have no public profile or reviews", async () => {
+  const { app, calls } = publicRouteFixture({ ...publicFirmRecord, deleted_at: new Date() });
+  for (const path of ["/firms", "/firms/near"]) {
+    const res = await runRoute(app.route("GET", path), { query: { lat: "41", lng: "21" } });
+    assert.deepEqual(res.body, []);
+  }
+  for (const invalid of [{ deleted_at: new Date() }, { payment_status: "expired" }]) {
+    const hidden = publicRouteFixture({ ...publicFirmRecord, ...invalid });
+    for (const path of ["/firms/:id", "/firms/:id/reviews"]) {
+      const res = await runRoute(hidden.app.route("GET", path), { params: { id: "listing-1" } });
+      assert.equal(res.statusCode, 404);
+    }
+    assert.deepEqual(hidden.calls.reviews, []);
+  }
+  assert.ok(calls.searches.every(query => query.$and.some(filter => filter.deleted_at === null)));
+});
+
+test("review editing loads only the session customer's own review", async () => {
+  const { app, calls } = publicRouteFixture();
+  const handlers = app.route("GET", "/firms/:id/reviews/me");
+  const params = { id: "listing-1" };
+  assert.equal((await runRoute(handlers, { params, headers: {} })).statusCode, 401);
+  const own = await runRoute(handlers, { params, headers: { authorization: "Bearer customer-session" } });
+  assert.deepEqual(own.body.review, { rating: 4, comment: "Example review" });
+  assert.deepEqual(calls.reviews, [{ firm_id: "listing-1", reviewer_user_id: "customer-1" }]);
+});
+
+// Evaluate the actual inline route registrations without starting the server or connecting to MongoDB.
+async function registerInlineRoute(app, method, path, context) {
+  const source = await readFile(new URL("../server.js", import.meta.url), "utf8");
+  const start = source.indexOf(`app.${method}("${path}",`);
+  assert.notEqual(start, -1);
+  const end = source.indexOf("\n});", start);
+  assert.notEqual(end, -1);
+  runInNewContext(source.slice(start, end + 4), { app, sendError, requireRole, errorWithTime: () => {}, ...context });
+}
+
+test("contact route rejects anonymous and zero-credit requests, charges once, and restores prior unlocks", async () => {
+  const app = createAppMock();
+  let credits = 0;
+  let deductions = 0;
+  let unlock = null;
+  const User = {
+    findOne: () => mockQuery({ _id: "customer-1", role: "client", credits }),
+    findById: async () => ({ _id: "customer-1", credits }),
+    findOneAndUpdate: async (condition, update) => {
+      assert.equal(condition.credits.$gte, 1);
+      credits += update.$inc.credits;
+      deductions += 1;
+      return { credits };
+    }
+  };
+  await registerInlineRoute(app, "post", "/contact", {
+    User, Firma: { findById: () => mockQuery(publicFirmRecord) },
+    ContactUnlock: { findOne: () => mockQuery(unlock), async create(record) { unlock = record; } },
+    contactLimiter: createNoopMiddleware(),
+    requireUserSession: createRequireUserSession({ User, sendError, errorWithTime: () => {} }),
+    unlockFirmContact, mongoose: {}, isValidObjectId: () => true
+  });
+  const route = app.route("POST", "/contact");
+  const body = { userId: "customer-1", firmId: "listing-1" };
+  assert.equal((await runRoute(route, { body, headers: {} })).statusCode, 401);
+  const request = { body, headers: { authorization: "Bearer customer-session" } };
+  const rejected = await runRoute(route, request);
+  assert.equal(rejected.body.error_code, "NO_CREDITS");
+  assert.equal(rejected.body.contact, undefined);
+  credits = 1;
+  const first = await runRoute(route, request);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.body.alreadyUnlocked, false);
+  assert.equal(first.body.credits, 0);
+  assert.equal(first.body.contact.phone, publicFirmRecord.phone);
+  const repeat = await runRoute(route, request);
+  assert.equal(repeat.statusCode, 200);
+  assert.equal(repeat.body.alreadyUnlocked, true);
+  assert.deepEqual(repeat.body.contact, first.body.contact);
+  assert.equal(deductions, 1);
+});
+
+test("professional dashboard retains private listing access for its owner only", async () => {
+  const app = createAppMock();
+  const User = { findOne: () => mockQuery({ _id: "owner-1", role: "pro" }) };
+  await registerInlineRoute(app, "get", "/pro/firma/me/:userId", {
+    requireUserSession: createRequireUserSession({ User, sendError, errorWithTime: () => {} }),
+    Firma: { findOne: query => mockQuery(query.owner_user_id === "owner-1" ? publicFirmRecord : null) }
+  });
+  const route = app.route("GET", "/pro/firma/me/:userId");
+  const headers = { authorization: "Bearer owner-session" };
+  assert.equal((await runRoute(route, { params: { userId: "owner-1" }, headers: {} })).statusCode, 401);
+  assert.equal((await runRoute(route, { params: { userId: "other-owner" }, headers })).statusCode, 403);
+  const own = await runRoute(route, { params: { userId: "owner-1" }, headers });
+  assert.equal(own.statusCode, 200);
+  assert.equal(own.body.firm.email, publicFirmRecord.email);
+  assert.equal(own.body.firm.phone, publicFirmRecord.phone);
 });
 
 let failures = 0;

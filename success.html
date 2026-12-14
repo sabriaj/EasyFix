@@ -230,7 +230,7 @@
       statusText.textContent = `${t("status_verifying")} (${tries}/${MAX_TRIES})`;
 
       try {
-        const res = await fetch(`${API_URL}/check-status?email=${encodeURIComponent(email)}`);
+        const res = await fetch(`${API_URL}/check-status?view=public&email=${encodeURIComponent(email)}`, { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
 
         const data = await res.json();
@@ -239,8 +239,9 @@
         if (!data?.success || !firma) throw new Error("Not found");
 
         const premiumCheckout = new URLSearchParams(window.location.search).get("payment") === "agentaos-premium";
-        const premiumConfirmed = firma.plan === "premium" && ["active", "paid", "trial"].includes(firma.payment_status);
-        if (premiumCheckout ? premiumConfirmed : (firma.payment_status === "active" || firma.payment_status === "paid" || firma.payment_status === "trial")) {
+        const visible = firma.is_visible;
+        const premiumConfirmed = firma.plan === "premium" && visible;
+        if (premiumCheckout ? premiumConfirmed : visible) {
           setVisualState("success");
 
           if (firma.plan === "premium") {
@@ -254,13 +255,13 @@
           goBtn.disabled = false;
           goBtn.onclick = () => {
             const cc = String((firma?.country || "MK")).toUpperCase();
-            window.location.href = `${pagePath("index.html")}?country=${encodeURIComponent(cc)}&focus=${encodeURIComponent(email)}`;
+            window.location.href = `${pagePath("index.html")}?country=${encodeURIComponent(cc)}&focus=${encodeURIComponent(firma._id)}`;
           };
 
           return true;
         }
 
-        statusText.textContent = t("in_process", { status: (premiumCheckout && !premiumConfirmed ? "payment pending confirmation" : (firma.payment_status || "pending")) });
+        statusText.textContent = t("in_process", { status: premiumCheckout ? "payment pending confirmation" : "pending" });
         return false;
       } catch (error) {
         setVisualState("error");

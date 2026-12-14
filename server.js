@@ -20,6 +20,7 @@ import {
   unlockFirmContact
 } from "./lib/contact-unlock.js";
 import { sendError } from "./lib/http.js";
+import { registerPublicListingRoutes } from "./lib/public-listing-routes.js";
 import { registerOwnerRoutes } from "./lib/owner-routes.js";
 import { registerPayNowRoutes } from "./lib/pay-now-routes.js";
 import { runCleanup as runCleanupMaintenance } from "./lib/maintenance.js";
@@ -973,40 +974,6 @@ notificationSchema.index({ recipient_user_id: 1, createdAt: -1 });
 
 const Notification = mongoose.model("Notification", notificationSchema);
 
-async function appendReviewSummariesToFirms(firms = []) {
-  const list = Array.isArray(firms) ? firms : [];
-  const ids = list.map(firm => firm?._id).filter(Boolean);
-  if (!ids.length) return list;
-
-  const summaries = await Review.aggregate([
-    { $match: { firm_id: { $in: ids } } },
-    {
-      $group: {
-        _id: "$firm_id",
-        averageRating: { $avg: "$rating" },
-        reviewCount: { $sum: 1 }
-      }
-    }
-  ]);
-
-  const summaryMap = new Map(
-    summaries.map(item => [
-      String(item._id),
-      {
-        averageRating: Math.round(Number(item.averageRating || 0) * 10) / 10,
-        reviewCount: Number(item.reviewCount || 0)
-      }
-    ])
-  );
-
-  return list.map(firm => ({
-    ...firm,
-    averageRating: summaryMap.get(String(firm._id))?.averageRating || 0,
-    reviewCount: summaryMap.get(String(firm._id))?.reviewCount || 0
-  }));
-}
-
-
 /* ================= USER SIGNUP (CLIENT) ================= */
 app.post("/user/signup", authRateLimiter, async (req, res) => {
   try {
@@ -1899,35 +1866,6 @@ app.post("/contact", contactLimiter, requireUserSession, requireRole("client"), 
 });
 
 /* ================= REVIEWS ================= */
-app.get("/firms/:id/reviews", async (req, res) => {
-  try {
-    const firmId = String(req.params.id || "").trim();
-
-    if (!isValidObjectId(mongoose, firmId)) {
-      return sendError(res, 400, "INVALID_FIELDS");
-    }
-
-    const reviews = await Review.find({ firm_id: firmId })
-      .select("-__v")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    const avg = reviews.length
-      ? reviews.reduce((sum, item) => sum + Number(item.rating || 0), 0) / reviews.length
-      : 0;
-
-    return res.json({
-      success: true,
-      averageRating: Math.round(avg * 10) / 10,
-      count: reviews.length,
-      reviews
-    });
-  } catch (err) {
-    errorWithTime("REVIEWS LIST ERROR:", err);
-    return sendError(res, 500, "SERVER_ERROR");
-  }
-});
-
 app.post("/firms/:id/reviews", requireUserSession, requireRole("client"), async (req, res) => {
   try {
     const firmId = String(req.params.id || "").trim();
@@ -2580,72 +2518,16 @@ app.post(
 
 
 /* ================= PUBLIC ================= */
-app.get("/firms", async (req, res) => {
-  try {
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-
-    const qCountry = String(req.query.country || "").trim().toUpperCase();
-
-    const notDeleted = {
-      $or: [{ deleted_at: { $exists: false } }, { deleted_at: null }],
-    };
-
-    const activeOnly = {
-  $and: [
-    notDeleted,
-    { payment_status: "active" },
-    { name: { $exists: true, $nin: [null, ""] } }
-  ],
-};
-
-    let query = activeOnly;
-
-    if (/^[A-Z]{2}$/.test(qCountry)) {
-      if (qCountry === "MK") {
-        query = {
-          $and: [
-            activeOnly,
-            {
-              $or: [
-                { country: "MK" },
-                { country: { $exists: false } },
-                { country: null },
-                { country: "" },
-              ],
-            },
-          ],
-        };
-      } else {
-        query = {
-          $and: [activeOnly, { country: qCountry }],
-        };
-      }
-    }
-
-    const firms = await Firma.find(query)
-      .select("-__v")
-      .sort({ is_boosted: -1, createdAt: -1 })
-      .lean();
-
-    const normalized = await appendReviewSummariesToFirms(firms.map(f => {
-      const safePhotos = Array.isArray(f.photos) ? f.photos : [];
-      const visiblePhotos = f.plan === "premium"
-        ? safePhotos.slice(0, planPhotoLimit.premium)
-        : safePhotos.slice(0, planPhotoLimit.free);
-
-      return {
-        ...f,
-        photos: visiblePhotos
-      };
-    }));
-
-    return res.json(normalized);
-  } catch (err) {
-    errorWithTime("FIRMS ERROR:", err);
-    return res.status(500).send("Server error");
-  }
+registerPublicListingRoutes({
+  app,
+  Firma,
+  Review,
+  photoLimits: planPhotoLimit,
+  isValidId: (value) => isValidObjectId(mongoose, value),
+  requireUserSession,
+  requireRole,
+  errorWithTime
 });
-
 
 /* ================= GET PRO FIRM BY USER ================= */
 app.get("/pro/firma/me/:userId", requireUserSession, requireRole("pro"), async (req, res) => {
@@ -2961,159 +2843,6 @@ app.put(
   }
 );
 
-
-/* ================= NEAR ME ================= */
-app.get("/firms/near", async (req, res) => {
-  try {
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-
-    const qCountry = String(req.query.country || "").trim().toUpperCase();
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-
-    let radiusKm = Number(req.query.radius_km || 25);
-    if (!Number.isFinite(radiusKm)) radiusKm = 25;
-    radiusKm = Math.max(1, Math.min(radiusKm, 200));
-    const radiusM = radiusKm * 1000;
-
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return sendError(res, 400, "MISSING_LAT_LNG");
-    }
-
-    const geoClause = {
-      location: {
-        $nearSphere: {
-          $geometry: { type: "Point", coordinates: [lng, lat] },
-          $maxDistance: radiusM,
-        },
-      },
-    };
-
-    const notDeleted = {
-      $or: [{ deleted_at: { $exists: false } }, { deleted_at: null }],
-    };
-
-    const activeOnly = {
-  $and: [
-    notDeleted,
-    { payment_status: "active" },
-    { name: { $exists: true, $nin: [null, ""] } }
-  ],
-};
-
-    let query = null;
-
-    if (/^[A-Z]{2}$/.test(qCountry)) {
-      if (qCountry === "MK") {
-        query = {
-          $and: [
-            activeOnly,
-            geoClause,
-            {
-              $or: [
-                { country: "MK" },
-                { country: { $exists: false } },
-                { country: null },
-                { country: "" },
-              ],
-            },
-          ],
-        };
-      } else {
-        query = { $and: [activeOnly, geoClause, { country: qCountry }] };
-      }
-    } else {
-      query = { $and: [activeOnly, geoClause] };
-    }
-
-    const firms = await Firma.find(query)
-      .select("-__v")
-      .sort({ is_boosted: -1, createdAt: -1 })
-      .lean();
-
-    const normalized = await appendReviewSummariesToFirms(firms.map(f => {
-      const safePhotos = Array.isArray(f.photos) ? f.photos : [];
-      const visiblePhotos = f.plan === "premium"
-        ? safePhotos.slice(0, planPhotoLimit.premium)
-        : safePhotos.slice(0, planPhotoLimit.free);
-
-      return {
-        ...f,
-        photos: visiblePhotos
-      };
-    }));
-
-    return res.json(normalized);
-  } catch (err) {
-    errorWithTime("FIRMS NEAR ERROR:", err);
-    return res.status(500).json({ success: false, error: "Server error" });
-  }
-});
-
-app.get("/firms/:id", async (req, res) => {
-  try {
-    const firmId = String(req.params.id || "").trim();
-
-    if (!isValidObjectId(mongoose, firmId)) {
-      return sendError(res, 400, "INVALID_FIELDS");
-    }
-
-    const firm = await Firma.findOne({
-      $or: [
-        { _id: firmId },
-        { owner_user_id: firmId }
-      ]
-    })
-      .select("-__v")
-      .lean();
-
-    if (!firm || !isRealFirmRecord(firm) || !isFirmVisibleStatus(firm.payment_status)) {
-      return sendError(res, 404, "FIRM_NOT_FOUND");
-    }
-
-    const safePhotos = Array.isArray(firm.photos) ? firm.photos : [];
-    const visiblePhotos = firm.plan === "premium"
-      ? safePhotos.slice(0, planPhotoLimit.premium)
-      : safePhotos.slice(0, planPhotoLimit.free);
-
-    const reviews = await Review.find({ firm_id: firm._id })
-      .select("-__v")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    const avg = reviews.length
-      ? reviews.reduce((sum, item) => sum + Number(item.rating || 0), 0) / reviews.length
-      : 0;
-
-    const publicFirm = {
-      _id: firm._id,
-      name: firm.name,
-      address: firm.address,
-      city: firm.city,
-      description: firm.description || "",
-      categories: Array.isArray(firm.categories) ? firm.categories : undefined,
-      category: firm.category,
-      country: firm.country,
-      plan: firm.plan || "free",
-      payment_status: firm.payment_status,
-      logoUrl: firm.logoUrl || "",
-      photos: visiblePhotos,
-      createdAt: firm.createdAt,
-      updatedAt: firm.updatedAt
-    };
-
-    return res.json({
-      success: true,
-      firm: publicFirm,
-      reviews,
-      averageRating: Math.round(avg * 10) / 10,
-      reviewCount: reviews.length
-    });
-  } catch (err) {
-    errorWithTime("PUBLIC FIRM DETAIL ERROR:", err);
-    return sendError(res, 500, "SERVER_ERROR");
-  }
-});
 
 /* ================= TRIAL NOTIFICATIONS ================= */
 async function runTrialNotifications() {

@@ -1,7 +1,5 @@
 # 1. Kushtet e Shërbimit të EasyFix — Shqip (sq)
 
-**Data e hyrjes në fuqi:** [DD Month YYYY]
-
 ## 1. Rreth EasyFix
 
 EasyFix operon faqen `https://easyfix.services` dhe lidh klientët me profesionistët lokalë. EasyFix aktualisht operohet nga një individ në Maqedoninë e Veriut.
@@ -50,15 +48,15 @@ Seksionet 7 dhe 8 shpjegojnë se çfarë ndodh me abonimin kur një llogari prof
 
 ## 6. Pagesat dhe të drejtat e detyrueshme të konsumatorit
 
-Pas migrimit në prodhim, AgentaOS do të ofrojë faqen e pagesës për kreditë digjitale të EasyFix dhe Premium Listing. **[CONFIRM THE CONTRACTING SELLER, AGENTAOS ENTITY AND PAYMENT ROLE, AND REQUIRED CHECKOUT DISCLOSURES BEFORE PUBLICATION.]**
+Aristokrates OÜ (AgentaOS) vepron si Merchant of Record për kreditë digjitale të EasyFix dhe Premium Listing të blera përmes faqes së pagesës së AgentaOS. AgentaOS është rishitësi dhe shitësi zyrtar. Kontrata juaj e blerjes lidhet me AgentaOS sipas [Kushteve të Shërbimit për Blerësit](https://agentaos.ai/buyer-terms). AgentaOS administron faturimin, TVSH-në e zbatueshme dhe rimbursimet sipas kushteve të rimbursimit më poshtë dhe të drejtave të detyrueshme të konsumatorit. EasyFix mbetet përgjegjës për ofrimin e produkteve digjitale dhe mbështetjen për to.
 
-Këto Kushte ruajnë të gjitha të drejtat e detyrueshme të konsumatorit, duke përfshirë, kur zbatohen, të drejtën e tërheqjes, anulimit, rimbursimit ose kërkimit të një mjeti juridik. Dispozitat për pagesat e përfunduara, kreditë e papërdorura dhe përfitimet e Premium Listing zbatohen duke iu nënshtruar këtyre të drejtave. **[CONFIRM REQUIRED PRE-PURCHASE DISCLOSURES, WITHDRAWAL TERMS, AND CHECKOUT ACKNOWLEDGMENTS.]**
+Këto Kushte ruajnë të gjitha të drejtat e detyrueshme të konsumatorit, duke përfshirë, kur zbatohen, të drejtën e tërheqjes, anulimit, rimbursimit ose kërkimit të një mjeti juridik. Dispozitat për pagesat e përfunduara, kreditë e papërdorura dhe përfitimet e Premium Listing zbatohen duke iu nënshtruar këtyre të drejtave.
 
 ## 7. Përdorimi i pranueshëm, pezullimi dhe mbyllja e llogarisë
 
 Përdoreni EasyFix në përputhje me ligjin. Mos dorëzoni përmbajtje mashtruese, çorientuese ose të paligjshme, mos u paraqitni si një person tjetër, mos keqtrajtoni përdorues të tjerë dhe mos u përpiqni të anashkaloni kontrollet e llogarisë, të krediteve ose të qasjes.
 
-EasyFix mund të kufizojë qasjen, të pezullojë një llogari, të heqë përmbajtje ose të mbyllë një llogari, kur kjo është në mënyrë të arsyeshme e nevojshme për të trajtuar një shkelje thelbësore të këtyre Kushteve, mashtrim, abuzim, rrezik sigurie ose një kërkesë ligjore. Kur është e përshtatshme dhe e lejuar, EasyFix do ta shpjegojë masën dhe do të ofrojë një mënyrë për të kontaktuar mbështetjen. **[CONFIRM THE GROUNDS, NOTICE, AND REVIEW PROCESS BEFORE PUBLICATION.]**
+EasyFix mund të kufizojë qasjen, të pezullojë një llogari, të heqë përmbajtje ose të mbyllë një llogari, kur kjo është në mënyrë të arsyeshme e nevojshme për të trajtuar një shkelje thelbësore të këtyre Kushteve, mashtrim, abuzim, rrezik sigurie ose një kërkesë ligjore. Kur është e përshtatshme dhe e lejuar, EasyFix do ta shpjegojë masën dhe do të ofrojë një mënyrë për të kontaktuar mbështetjen.
 
 - **Pezullimi i përkohshëm.** Pezullimi i përkohshëm mund të kufizojë përdorimin e llogarisë për sa kohë është në fuqi. Ai nuk sjell automatikisht humbjen e krediteve të papërdorura.
 - **Mbyllja e përhershme për shkelje të rënda.** Kur lejohet me ligj, përdoruesi të cilit i mbyllet përgjithmonë llogaria për një shkelje të rëndë mund të humbasë qasjen në kreditë e papërdorura dhe në përfitimet e mbetura të Premium Listing.
@@ -80,5 +78,3 @@ Kontaktoni drejtpërdrejt profesionistin për punën, ofertat e çmimit, oraret 
 ## 10. Ndryshimet e këtyre Kushteve
 
 EasyFix do t’i publikojë Kushtet e rishikuara në faqen e vet me një datë të përditësuar të hyrjes në fuqi. Kur është e zbatueshme, EasyFix do t’i njoftojë paraprakisht përdoruesit e prekur. Ndryshimet e çmimeve të paketave të krediteve zbatohen për blerjet e ardhshme. Ndryshimet e çmimeve të abonimit ndjekin rregullat e njoftimit paraprak dhe të anulimit në Seksionin 5.
-
-**[CONFIRM GOVERNING LAW, JURISDICTION, AND ANY REQUIRED COMPLAINT OR DISPUTE-RESOLUTION DISCLOSURES.]**

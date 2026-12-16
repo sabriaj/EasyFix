@@ -1,7 +1,5 @@
 # EasyFix Terms of Service
 
-**Effective date:** [DD Month YYYY]
-
 ## 1. About EasyFix
 
 EasyFix operates `https://easyfix.services` and connects customers with local professionals. EasyFix is currently operated by an individual in North Macedonia.
@@ -50,15 +48,15 @@ Sections 7 and 8 explain what happens to a subscription when a professional acco
 
 ## 6. Checkout and mandatory consumer rights
 
-After the production migration, AgentaOS will provide hosted checkout for EasyFix digital credits and Premium Listing. **[CONFIRM THE CONTRACTING SELLER, AGENTAOS ENTITY AND PAYMENT ROLE, AND REQUIRED CHECKOUT DISCLOSURES BEFORE PUBLICATION.]**
+Aristokrates OÜ (AgentaOS) acts as Merchant of Record for EasyFix digital credits and Premium Listing purchased through AgentaOS checkout. AgentaOS is the reseller and seller of record. Your purchase contract is with AgentaOS under its [Buyer Terms of Service](https://agentaos.ai/buyer-terms). AgentaOS handles billing, applicable VAT, and refunds subject to the refund terms below and mandatory consumer rights. EasyFix remains responsible for providing and supporting the digital products.
 
-These Terms preserve all mandatory consumer rights, including any applicable rights to withdraw, cancel, obtain a refund, or seek a remedy. The provisions on completed payments, unused credits, and Premium benefits apply subject to those rights. **[CONFIRM REQUIRED PRE-PURCHASE DISCLOSURES, WITHDRAWAL TERMS, AND CHECKOUT ACKNOWLEDGMENTS.]**
+These Terms preserve all mandatory consumer rights, including any applicable rights to withdraw, cancel, obtain a refund, or seek a remedy. The provisions on completed payments, unused credits, and Premium benefits apply subject to those rights.
 
 ## 7. Acceptable use, suspension, and termination
 
 Use EasyFix lawfully. Do not submit misleading, fraudulent, or unlawful content, impersonate another person, abuse another user, or attempt to bypass account, credit, or access controls.
 
-EasyFix may restrict access, suspend an account, remove content, or terminate an account where reasonably necessary to address a material breach of these Terms, fraud, abuse, a security risk, or a legal requirement. Where appropriate and permitted, EasyFix will explain the action and provide a way to contact support. **[CONFIRM THE GROUNDS, NOTICE, AND REVIEW PROCESS BEFORE PUBLICATION.]**
+EasyFix may restrict access, suspend an account, remove content, or terminate an account where reasonably necessary to address a material breach of these Terms, fraud, abuse, a security risk, or a legal requirement. Where appropriate and permitted, EasyFix will explain the action and provide a way to contact support.
 
 - **Temporary suspension.** A temporary suspension may restrict use of the account while it is in effect. It does not automatically result in forfeiture of unused credits.
 - **Permanent termination for serious violations.** Where legally permitted, a user whose account is permanently terminated for a serious violation may lose access to unused credits and any remaining Premium benefits.
@@ -80,5 +78,3 @@ Contact the professional directly about work, quotes, scheduling, or payments yo
 ## 10. Changes to these Terms
 
 EasyFix will post revised Terms on its website with an updated effective date. Where applicable, EasyFix will notify affected users in advance. Changes to credit package prices apply to future purchases. Subscription price changes follow the advance notice and cancellation rules in Section 5.
-
-**[CONFIRM GOVERNING LAW, JURISDICTION, AND ANY REQUIRED COMPLAINT OR DISPUTE-RESOLUTION DISCLOSURES.]**

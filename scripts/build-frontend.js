@@ -26,10 +26,11 @@ const pages = [
   "reset-code.html",
   "reset-password.html",
   "success.html",
+  "terms.html",
   "verify-email.html"
 ];
 
-const scripts = ["admin.js", "analytics-consent.js", "auth-client.js", "code.js", "easyfix-config.js", "i18n.js"];
+const scripts = ["admin.js", "analytics-consent.js", "auth-client.js", "code.js", "easyfix-config.js", "i18n.js", "legal-pages.js"];
 const stylesheets = ["styles.css"];
 const icons = [
   "apple-touch-icon.png",

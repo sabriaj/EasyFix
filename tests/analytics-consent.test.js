@@ -25,6 +25,9 @@ function events() {
 function element() {
   return {
     ...events(),
+    style: {},
+    append() {},
+    querySelector() { return null; },
     attributes: {},
     dataset: {},
     hidden: false,
@@ -59,7 +62,7 @@ function browser({
     documentElement: { lang: "en", setAttribute() {} },
     currentScript: { src: assetUrl, dataset: { consentOnly: "true" } },
     querySelector() { return null; },
-    body: { prepend() {} },
+    body: { append() {}, classList: { contains: () => false } },
     head: { append(script) { scripts.push(script); } },
     createElement(name) {
       const node = element();
@@ -119,6 +122,8 @@ test("acceptance loads once, initializes once, and persists across pages", () =>
   const store = new Map();
   const tab = browser({ store });
   tab.choose("accept");
+  assert.equal(tab.panel.hidden, true);
+  assert.equal(browser({ store }).panel.hidden, true);
   tab.choose("accept");
   tab.start();
   assert.equal(store.get(key), saved("accepted"));

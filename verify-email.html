@@ -137,12 +137,14 @@
       try {
         const res = await apiAuthFetch(`${API_URL}/auth/verify-email`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-lang": getLang() },
           body: JSON.stringify({ email, code })
         });
         const data = await readJsonResponse(res);
         if (!res.ok) {
-          showStatus(translateApiError(data.error_code, "api_invalid_code"));
+          showStatus(data.error_code === "LEGAL_REQUIRED"
+            ? t("legal_restart_signup")
+            : translateApiError(data.error_code, "api_invalid_code"));
           return;
         }
         window.sessionStorage.removeItem("easyfix_pending_verify_email");

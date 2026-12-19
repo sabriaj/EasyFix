@@ -130,12 +130,12 @@
 
   function mountSettings() {
     const controls = document.createElement("div");
-    controls.className = "mx-auto mb-4 w-full max-w-xl px-3 pt-3";
     controls.innerHTML = `
-      <button type="button" class="rounded-lg px-3 py-2 text-sm font-semibold text-blue-800 underline focus-visible:ring-2 focus-visible:ring-blue-600"
+      <button type="button" class="rounded-lg px-2 py-2 text-sm font-semibold underline focus-visible:ring-2 focus-visible:ring-blue-600"
         aria-controls="easyfix-analytics-settings" aria-expanded="false" data-consent="settings"></button>
       <section id="easyfix-analytics-settings" aria-labelledby="easyfix-analytics-title"
-        class="mt-2 rounded-xl border border-blue-200 bg-white p-4 text-sm text-gray-800 shadow-sm" hidden>
+        style="position:fixed;z-index:60;left:0;right:0;margin:auto;width:calc(100% - 1rem);max-width:34rem;max-height:45vh;overflow:auto"
+        class="rounded-xl border border-blue-200 bg-white p-3 text-sm text-gray-800 shadow-lg" hidden>
         <h2 id="easyfix-analytics-title" tabindex="-1" class="font-bold text-blue-900" data-consent="title"></h2>
         <p class="mt-2" data-consent="description"></p>
         <div class="mt-3 flex flex-wrap gap-2">
@@ -144,8 +144,6 @@
         </div>
         <p class="mt-2 text-red-700" role="status" data-consent="unavailable" hidden></p>
       </section>`;
-    const content = document.querySelector("main") || document.querySelector("body > section, body > div") || document.body;
-    content.prepend(controls);
 
     const panel = controls.querySelector("section");
     const settings = controls.querySelector('[data-consent="settings"]');
@@ -153,6 +151,32 @@
     const unavailable = controls.querySelector('[data-consent="unavailable"]');
     const accept = controls.querySelector('[data-consent="accept"]');
     const reject = controls.querySelector('[data-consent="reject"]');
+    const labels = controls.querySelectorAll("[data-consent]");
+    let footer = document.querySelector("footer");
+    if (!footer || footer.hasAttribute("data-i18n")) {
+      footer = document.createElement("footer");
+      footer.className = "text-center text-blue-800";
+      if (document.body.classList.contains("items-center")) document.body.classList.add("flex-col");
+      document.body.append(footer);
+    }
+    const legalLink = footer.querySelector('a[href="privacy.html"], a[href="terms.html"]');
+    if (legalLink) legalLink.after(settings);
+    else footer.append(settings);
+    document.body.append(panel);
+
+    const sticky = document.querySelector("#registerStickyBar");
+    if (sticky) settings.classList.add("text-blue-800");
+    const position = () => {
+      const offset = (sticky?.offsetHeight || 0) + 8;
+      panel.style.bottom = `calc(${offset}px + env(safe-area-inset-bottom))`;
+      footer.style.marginBottom = panel.hidden ? "" :
+        `calc(${offset + panel.offsetHeight}px + env(safe-area-inset-bottom))`;
+    };
+    if (window.ResizeObserver) {
+      const observer = new window.ResizeObserver(position);
+      observer.observe(panel);
+      if (sticky) observer.observe(sticky);
+    }
     const translate = () => {
       const i18n = window.EASYFIX_I18N;
       if (!i18n) return;
@@ -162,12 +186,13 @@
       } catch {
         // The consent UI can still use the document language.
       }
-      controls.querySelectorAll("[data-consent]").forEach(element => {
+      labels.forEach(element => {
         element.textContent = i18n.t(`analytics_consent_${element.dataset.consent}`, undefined, lang);
       });
     };
     const setOpen = open => {
       panel.hidden = !open;
+      position();
       settings.setAttribute("aria-expanded", String(open));
     };
     const showChoice = () => {
@@ -182,7 +207,7 @@
       unavailable.hidden = !storageWriteFailed;
       if (!storageWriteFailed) {
         setOpen(false);
-        settings.focus();
+        settings.focus({ preventScroll: true });
       }
     };
 
@@ -194,12 +219,19 @@
     panel.addEventListener("keydown", event => {
       if (event.key !== "Escape") return;
       setOpen(false);
-      settings.focus();
+      settings.focus({ preventScroll: true });
     });
     accept.addEventListener("click", () => choose("accepted"));
     reject.addEventListener("click", () => choose("rejected"));
+    const refresh = () => {
+      showChoice();
+      setOpen(Boolean(pageLocation && !readChoice()));
+      translate();
+    };
+    window.addEventListener("pageshow", refresh);
     window.addEventListener("storage", event => {
-      if (event.key === preferenceKey || event.key === null) showChoice();
+      if (event.key === preferenceKey || event.key === null) refresh();
+      else if (event.key === "easyfix_lang") translate();
     });
     window.addEventListener("easyfix:languagechange", translate);
     showChoice();

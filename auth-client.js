@@ -92,6 +92,7 @@
 
     const map = {
       MISSING_FIELDS: "api_missing_fields",
+      LEGAL_REQUIRED: "legal_required",
       PLOTESO_TEDHENAT: "api_missing_fields",
       INVALID_FIELDS: "api_invalid_fields",
       INVALID_EMAIL: "api_invalid_email",

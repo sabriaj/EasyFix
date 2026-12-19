@@ -74,7 +74,7 @@
         font-size: 0.82rem;
         margin-bottom: 0.4rem;
       }
-      form#registerForm input,
+      form#registerForm input:not([type="checkbox"]),
       form#registerForm select,
       form#registerForm textarea {
         border-radius: 1rem;
@@ -405,6 +405,10 @@
           </section>
 
           <div class="pt-2 border-t border-gray-100">
+            <label class="flex items-start gap-2 text-sm text-gray-700 mb-4">
+              <input id="legalAccepted" type="checkbox" class="mt-1" autocomplete="off" required>
+              <span data-i18n="legal_acceptance_html"></span>
+            </label>
             <button type="submit" id="submitBtn"
               class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl font-extrabold text-lg transition shadow-lg shadow-blue-100"
               data-i18n="register_submit">

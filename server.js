@@ -795,6 +795,8 @@ const ContactUnlock = mongoose.model("ContactUnlock", contactUnlockSchema);
 /* ================= USERS ================= */
 const userSchema = new mongoose.Schema(
   {
+    legal_accepted_at: Date,
+    legal_revision: String,
     name: String,
     surname: String,
     address: String,
@@ -838,6 +840,8 @@ const User = mongoose.model("User", userSchema);
 
 const pendingSignupSchema = new mongoose.Schema(
   {
+    legal_accepted_at: Date,
+    legal_revision: String,
     name: String,
     surname: String,
     address: String,
@@ -975,8 +979,24 @@ notificationSchema.index({ recipient_user_id: 1, createdAt: -1 });
 const Notification = mongoose.model("Notification", notificationSchema);
 
 /* ================= USER SIGNUP (CLIENT) ================= */
+// Bump this combined revision when either published document changes.
+const LEGAL_REVISION = "terms-v1+privacy-v1";
+
+function missingAcceptance(req, res) {
+  const messages = {
+    sq: "Për të vazhduar, prano kushtet dhe konfirmo se ke lexuar politikën e privatësisë.",
+    mk: "За да продолжите, прифатете ги условите и потврдете дека ја прочитавте политиката за приватност.",
+    en: "Please accept the terms and confirm you have read the privacy policy to continue.",
+  };
+  const lang = req.get("x-lang");
+  return sendError(res, 400, "LEGAL_REQUIRED", {
+    message: Object.hasOwn(messages, lang) ? messages[lang] : messages.mk,
+  });
+}
+
 app.post("/user/signup", authRateLimiter, async (req, res) => {
   try {
+    if (req.body?.legalAccepted !== true) return missingAcceptance(req, res);
     let { name, surname, address, email, password } = req.body;
 
     email = normalizeEmail(email);
@@ -1027,6 +1047,8 @@ app.post("/user/signup", authRateLimiter, async (req, res) => {
       pendingSignup = new PendingSignup({ email });
     }
 
+    pendingSignup.legal_accepted_at = new Date();
+    pendingSignup.legal_revision = LEGAL_REVISION;
     pendingSignup.name = name;
     pendingSignup.surname = surname;
     pendingSignup.address = address;
@@ -1052,6 +1074,7 @@ app.post("/user/signup", authRateLimiter, async (req, res) => {
 /* ================= PRO SIGNUP ================= */
 app.post("/pro/signup", authRateLimiter, async (req, res) => {
   try {
+    if (req.body?.legalAccepted !== true) return missingAcceptance(req, res);
     let { name, surname, address, email, password } = req.body;
 
     email = normalizeEmail(email);
@@ -1133,6 +1156,8 @@ app.post("/pro/signup", authRateLimiter, async (req, res) => {
     const sessionToken = crypto.randomBytes(32).toString("hex");
 
     const user = await User.create({
+      legal_accepted_at: new Date(),
+      legal_revision: LEGAL_REVISION,
       name,
       surname,
       address,
@@ -1297,6 +1322,10 @@ app.post("/auth/verify-email", emailOtpVerifyLimiter, async (req, res) => {
       return sendError(res, 400, "INVALID_CODE");
     }
 
+    if (!pendingSignup.legal_accepted_at || !pendingSignup.legal_revision) {
+      return missingAcceptance(req, res);
+    }
+
     const existingUser = await User.findOne({ email, deleted_at: { $exists: false } });
     if (existingUser) {
       const isStaleUnverifiedClient =
@@ -1313,6 +1342,8 @@ app.post("/auth/verify-email", emailOtpVerifyLimiter, async (req, res) => {
     }
 
     const user = await User.create({
+      legal_accepted_at: pendingSignup.legal_accepted_at,
+      legal_revision: pendingSignup.legal_revision,
       name: pendingSignup.name,
       surname: pendingSignup.surname,
       address: pendingSignup.address,

@@ -219,8 +219,13 @@ function buildFullPhone() {
   return `${cfg.dialCode}${localPhone}`;
 }
 
+const legalAccepted = document.getElementById("legalAccepted");
+legalAccepted.addEventListener("invalid", () => legalAccepted.setCustomValidity(window.EASYFIX_I18N.t("legal_required")));
+legalAccepted.addEventListener("change", () => legalAccepted.setCustomValidity(""));
+
 async function submitRegister(e) {
   e.preventDefault();
+  if (!legalAccepted.checked) return showStatus(window.EASYFIX_I18N.t("legal_required"));
 
   const ownerName = document.getElementById("ownerName").value.trim();
   const ownerSurname = document.getElementById("ownerSurname").value.trim();
@@ -304,9 +309,11 @@ const phone = buildFullPhone();
     const proSignupRes = await apiAuthFetch(`${API_URL}/pro/signup`, {
       method: "POST",
       headers: {
+        "x-lang": window.EASYFIX_I18N.getLang(),
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
+        legalAccepted: legalAccepted.checked,
         name: ownerName,
         surname: ownerSurname,
         address: ownerAddress,

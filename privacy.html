@@ -1,127 +1,278 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
-  <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-CWDYCJ09D8"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-CWDYCJ09D8');
-</script>
-
-
-
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EasyFix - Privacy Policy</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="easyfix-config.js"></script>
-
   <link rel="icon" href="easyfix-icons-pack/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" href="easyfix-icons-pack/favicon-32.png" sizes="32x32">
-  <link rel="icon" type="image/png" href="easyfix-icons-pack/favicon-16.png" sizes="16x16">
-  <link rel="apple-touch-icon" href="easyfix-icons-pack/apple-touch-icon.png">
   <meta name="theme-color" content="#1d4ed8">
+  <script src="i18n.js" defer></script>
+  <script src="easyfix-config.js" defer></script>
+  <script src="legal-pages.js" defer></script>
 </head>
-
-<body class="bg-gray-50 min-h-screen">
+<body class="bg-gray-50 min-h-screen flex flex-col">
   <header class="bg-blue-700 text-white py-6 shadow-md">
-    <div class="container mx-auto px-4 flex items-center justify-between">
-      <h1 class="text-2xl font-extrabold">EasyFix</h1>
-      <a id="backHomeLink" href="index.html" class="underline">Back to Home</a>
+    <div class="container mx-auto px-4 flex flex-wrap items-center justify-between gap-3">
+      <a href="index.html" class="text-2xl font-extrabold">EasyFix</a>
+      <a href="index.html" class="underline" data-i18n="back_home">Back to home</a>
     </div>
   </header>
-
-  <main class="container mx-auto px-4 py-10 max-w-3xl">
-    <h2 class="text-3xl font-bold text-blue-900 mb-2">Privacy Policy</h2>
-    <p class="text-sm text-gray-600 mb-8">Last updated: <span id="lastUpdated"></span></p>
-
-    <div class="bg-white rounded-xl shadow p-6 space-y-6 text-gray-800 leading-relaxed">
-      <p>
-        This Privacy Policy explains how EasyFix (“we”, “us”) collects, uses, and shares information when you use
-        the EasyFix website and mobile app (the “Service”).
-      </p>
-
-      <h3 class="text-xl font-bold text-blue-900">1) Information we collect</h3>
-      <ul class="list-disc pl-6 space-y-2">
-        <li><b>Business registration data</b>: company name, address, category, email, phone number.</li>
-        <li><b>Media uploads (optional)</b>: company logo and service photos (free and premium accounts).</li>
-        <li><b>Payment-related metadata</b>: plan type, payment status, timestamps (paid_at, expires_at). Payments are processed by LemonSqueezy.</li>
-        <li><b>Basic technical data</b>: IP-based country detection (used for country filtering and defaults). This may be provided by third-party IP geolocation services.</li>
+  <main class="container mx-auto px-4 py-10 max-w-3xl flex-grow" data-legal-page data-legal-title="nav_privacy">
+    <h1 class="text-3xl font-bold text-blue-900 mb-4" data-i18n="nav_privacy">Privacy Policy</h1>
+    <article lang="sq" data-legal-language="sq" hidden class="space-y-5 rounded-xl bg-white p-4 text-gray-800 leading-relaxed shadow sm:p-6">
+      <h2 class="text-xl font-bold text-blue-900">1. Kush jemi</h2>
+      <p>EasyFix operon faqen <code class="break-all">https://easyfix.services</code> dhe lidh klientët me profesionistët lokalë. EasyFix aktualisht operohet nga një individ në Maqedoninë e Veriut, i cili është përgjegjës për mënyrën se si EasyFix trajton të dhënat personale. Për kërkesa lidhur me privatësinë, pyetje ose mbështetje të përgjithshme, shkruani në <strong>easyfixservice01@gmail.com</strong>.</p>
+      <p>Klientët dhe profesionistët duhet të jenë të paktën 18 vjeç. Regjistrimi i profesionistëve është falas. Klientët mund të blejnë kredite digjitale për të zhbllokuar të dhënat e kontaktit të profesionistëve. Profesionistët mund të blejnë abonimin opsional Premium Listing, i cili rinovohet çdo muaj. Klientët dhe profesionistët i organizojnë në mënyrë të pavarur shërbimet dhe pagesat për to. EasyFix nuk mbledh pagesa për shërbimet profesionale, nuk u shpërndan pagesa profesionistëve dhe nuk përpunon pagesa të ndara ndërmjet palëve.</p>
+      <h2 class="text-xl font-bold text-blue-900">2. Të dhënat personale që mbledhim</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Kategoria</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Informacioni që trajtojmë</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Llogaritë e klientëve</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Emri dhe mbiemri, adresa e emailit, adresa nëse jepet, fotografia e profilit nëse shtohet, identifikuesi i llogarisë, roli dhe statusi i llogarisë.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Llogaritë dhe listimet e profesionistëve</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Të dhënat e llogarisë dhe të zotëruesit të saj, emri i listimit, emaili dhe telefoni i profesionistit, adresa e listimit, qyteti, shteti, kategoritë, përshkrimi, logoja, fotografitë, statusi dhe plani i listimit. I ruajmë koordinatat e listimit kur gjeokodimi kryhet me sukses.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Autentikimi dhe verifikimi</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Vlerat hash të fjalëkalimeve, identifikuesit e sesioneve, statusi i verifikimit të emailit dhe të dhënat që përdoren për të verifikuar kodet njëpërdorimëshe, për të rivendosur fjalëkalimet dhe për të konfirmuar veprime lidhur me llogarinë ose listimin. Verifikimi i profesionistëve kufizohet në verifikimin e emailit.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Vlerësimet dhe notat</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Notat me yje, komentet, emrat e shfaqur dhe avatarët e autorëve, datat e vlerësimeve dhe referencat e brendshme që lidhin vlerësimet me llogaritë e klientëve dhe listimet.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Kreditë dhe zhbllokimet e kontakteve</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Gjendja e krediteve, të dhënat për blerjen dhe kreditimin e tyre, si dhe të dhënat për listimet që një klient ka zhbllokuar.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Pagesat dhe abonimet</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Produktet e blera, shumat, monedhat, referencat e arkëtimit dhe të transaksioneve, statusi i pagesës dhe i realizimit të blerjes, rimbursimet ose mosmarrëveshjet kur zbatohen, si dhe statusi, datat dhe informacioni për anulimin e abonimit.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Vendndodhja</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Preferencat e vendndodhjes për kërkim, vendndodhjet e listimeve të profesionistëve dhe koordinatat e dhëna nga shfletuesi kur zgjidhni Near Me dhe jepni leje për vendndodhjen.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Mbështetja dhe kërkesat për privatësi</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Emri, adresa e emailit, mesazhet dhe informacioni tjetër që zgjidhni të dërgoni. Mund t’ju kërkojmë informacion për të verifikuar identitetin tuaj kur ushtroni një të drejtë lidhur me privatësinë.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Të dhënat teknike, të sigurisë dhe të analitikës</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Informacion teknik që lidhet me kërkesat, përfshirë adresat IP që përdoren për kufizimin e shpeshtësisë së kërkesave, si dhe informacion diagnostik që krijohet kur ndodhin gabime. Me lejen tuaj, Google Analytics përpunon informacion për përdorimin në faqet ku zbatohet analitika, si vizitat në faqe dhe të dhënat përkatëse për shfletuesin ose pajisjen.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 class="text-xl font-bold text-blue-900">3. Pse i përdorim të dhënat personale</h2>
+      <ul class="list-disc space-y-2 pl-6">
+        <li><strong>Për të ofruar EasyFix.</strong> I përdorim të dhënat për të regjistruar dhe verifikuar llogaritë, për t’u mundësuar përdoruesve hyrjen, për të administruar listimet dhe kërkimin, për të publikuar vlerësimet e dorëzuara, për të menaxhuar kreditë dhe zhbllokimet e kontakteve, për të administruar Premium Listing dhe për t’iu përgjigjur kërkesave për shërbimin. Kur është e nevojshme, baza ligjore mund të jetë përmbushja e marrëveshjes me ju ose ndërmarrja e hapave që kërkoni përpara lidhjes së saj.</li>
+        <li><strong>Për të operuar dhe mbrojtur platformën.</strong> I përdorim të dhënat e llogarisë dhe informacionin teknik për kontrollin e qasjes, zgjidhjen e problemeve dhe parandalimin e mashtrimit dhe abuzimit. Kur zbatohet, baza ligjore mund të jenë interesat legjitime të EasyFix për operimin dhe mbrojtjen e platformës, duke marrë parasysh të drejtat dhe interesat tuaja.</li>
+        <li><strong>Për të përmbushur kërkesat ligjore të zbatueshme.</strong> Mund t’i përpunojmë dhe ruajmë të dhënat për të përmbushur detyrime të zbatueshme, si kërkesat kontabël dhe tatimore ose kërkesat e ligjshme.</li>
+        <li><strong>Për të ofruar funksione opsionale.</strong> Kërkojmë pëlqimin tuaj para se të aktivizojmë Google Analytics dhe lejen e shfletuesit kur përdorni Near Me. Nëse fillojmë të dërgojmë emaile marketingu, do të kërkojmë pëlqimin tuaj para dërgimit.</li>
       </ul>
-
-      <h3 class="text-xl font-bold text-blue-900">2) How we use information</h3>
-      <ul class="list-disc pl-6 space-y-2">
-        <li>To display registered businesses to users (filtered by country and category).</li>
-        <li>To process registrations, account activity, credit usage, and premium subscription status.</li>
-        <li>To provide customer support and handle requests (including data deletion requests).</li>
-        <li>To prevent abuse and maintain the security and integrity of the Service.</li>
+      <h2 class="text-xl font-bold text-blue-900">4. Listimet publike, vlerësimet dhe të dhënat e kontaktit</h2>
+      <p>Një listim i publikuar mund të shfaqë identifikuesin publik, emrin e listimit, qytetin, shtetin, kategoritë, përshkrimin, logon, fotografitë, planin e shfaqur dhe përmbledhjen e notave. Vlerësimet publike mund të shfaqin emrin e autorit, avatarin, notën, komentin dhe datën. EasyFix e formon emrin e shfaqur nga emri dhe mbiemri i klientit.</p>
+      <p>Një klient që ka hyrë në llogari mund të përdorë një kredit për të zhbllokuar numrin e telefonit dhe adresën e emailit të listimit dhe ta kontaktojë drejtpërdrejt profesionistin. Klienti që e ka zhbllokuar tashmë listimin mund t’i shohë sërish të dhënat pa përdorur një kredit tjetër, për sa kohë ato janë të disponueshme në EasyFix.</p>
+      <p>EasyFix kufizon fushat që kthejnë ndërfaqet publike të listimeve dhe vlerësimeve. Këto përgjigje përjashtojnë numrat e telefonit dhe adresat e emailit të profesionistëve, adresat private të rrugës, koordinatat e sakta të ruajtura, identifikuesit e brendshëm të llogarive, të dhënat e autentikimit dhe informacionin e brendshëm për pagesat dhe abonimet. Gjendja e krediteve dhe të dhënat e pagesave përdoren për administrimin e llogarive dhe funksionimin e platformës.</p>
+      <p>EasyFix nuk shet të dhëna personale për marketing nga palë të treta.</p>
+      <h2 class="text-xl font-bold text-blue-900">5. Vendndodhja dhe Near Me</h2>
+      <p>Kur përdorni Near Me, shfletuesi ju pyet nëse i lejoni EasyFix të marrë vendndodhjen tuaj. Nëse jepni leje, EasyFix përdor koordinatat për të kërkuar profesionistë pranë jush. Mund ta refuzoni lejen ose ta ndryshoni në cilësimet e shfletuesit dhe të vazhdoni të përdorni kërkimin e zakonshëm. Near Me kërkon vendndodhjen kur e përdorni këtë funksion.</p>
+      <p>EasyFix përdor OpenStreetMap Nominatim për të kthyer adresat ose lokalitetet e listimeve profesionale në koordinata dhe i ruan koordinatat e listimit kur kërkimi kryhet me sukses.</p>
+      <h2 class="text-xl font-bold text-blue-900">6. Kukit, ruajtja në shfletues dhe analitika</h2>
+      <p>EasyFix përdor kuki thelbësore dhe ruajtje funksionale në shfletues për hyrjen, sesionet, rikuperimin e llogarisë, preferencat e gjuhës dhe shtetit dhe funksione të tjera të faqes. Ruajtja në shfletues ndihmon edhe në shfaqjen e të dhënave të kontaktit që keni zhbllokuar tashmë. Këto funksione punojnë pavarësisht zgjedhjes suaj për analitikën.</p>
+      <p>Google Analytics është opsional dhe i çaktivizuar si parazgjedhje. Në faqet ku përdoret analitika, ai ngarkohet vetëm pasi të zgjidhni <strong>Prano analitikat</strong> ose kur të ktheheni me një pranim të ruajtur. Mund të zgjidhni <strong>Refuzo analitikat</strong> dhe të vazhdoni të përdorni EasyFix. Përdorni <strong>Cilësimet e kukive</strong> për të ndryshuar zgjedhjen ose për të tërhequr pëlqimin në çdo kohë. EasyFix e ruan zgjedhjen në shfletuesin tuaj që ta zbatojë gjatë vizitave të ardhshme nga ai shfletues. Kur tërhiqni pëlqimin, EasyFix çaktivizon mbledhjen e të dhënave analitike dhe heq kukit e analitikës së EasyFix që mund të hiqen nga faqja.</p>
+      <p>Faqet e konfirmimit të pagesës së suksesshme dhe të fshirjes së llogarisë përjashtohen nga gjurmimi analitik. Tërheqja e pëlqimit nuk ndikon në përpunimin që është kryer tashmë në bazë të pëlqimit tuaj.</p>
+      <h2 class="text-xl font-bold text-blue-900">7. Pagesat dhe shërbimet e jashtme</h2>
+      <p>Aristokrates OÜ (AgentaOS) vepron si Merchant of Record dhe është shitësi zyrtar i krediteve digjitale të EasyFix dhe i Premium Listing të blera përmes faqes së tij të pagesës. EasyFix dërgon të dhëna për pagesën, si emrin, adresën e emailit, produktin e zgjedhur dhe referencat përkatëse të llogarisë ose listimit. Të dhënat e pagesës që futni në arkëtim kalojnë përmes faqes së pagesës së AgentaOS. EasyFix merr informacion për transaksionet dhe abonimet për të dhënë kreditë, për të menaxhuar qasjen në Premium Listing dhe rinovimet periodike, për të rakorduar blerjet dhe për të trajtuar anulimet, rimbursimet ose mosmarrëveshjet. Kushtet e Shërbimit shpjegojnë çmimet, rinovimin dhe anulimin.</p>
+      <p>AgentaOS përpunon të dhënat e blerësve si kontrollues për veprimtaritë e veta si Merchant of Record. Shihni <a class="text-blue-700 underline" href="https://agentaos.ai/privacy">Politikën e Privatësisë të AgentaOS</a>.</p>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Shërbimi i jashtëm</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Roli</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Render</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ofron strehimin e faqes dhe të sistemit të saj të pasmë.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">MongoDB Atlas</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Strehon bazën e të dhënave për llogaritë, listimet, vlerësimet, kreditë dhe të dhënat operative.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Cloudinary</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ruan dhe shërben fotografitë e profilit, logot dhe fotografitë e listimeve që ngarkohen.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Resend</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Dërgon emaile transaksionale, përfshirë verifikimin, rivendosjen e fjalëkalimeve dhe njoftimet për llogaritë ose listimet.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">EmailJS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Dërgon të dhënat e formularit të kontaktit, përfshirë emrin, adresën e emailit dhe mesazhin e dërguesit.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Google Analytics</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Mat përdorimin e faqes në faqet ku zbatohet analitika, kur vizitori e ka pranuar atë.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">OpenStreetMap Nominatim</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Kthen adresat ose lokalitetet e listimeve profesionale në koordinata.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">AgentaOS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Vepron si Merchant of Record dhe ofron faqen e pagesës, njoftimet elektronike për pagesat dhe integrimin e abonimeve.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">GoDaddy</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Menaxhon domenin <code class="break-all">easyfix.services</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>EasyFix mund të zbulojë informacion edhe kur këtë e kërkon ligji ose kur zbulimi lejohet me ligj dhe është i nevojshëm për të mbrojtur të drejtat, sigurinë e personave ose sigurinë e platformës.</p>
+      <h2 class="text-xl font-bold text-blue-900">8. Transferimet ndërkombëtare</h2>
+      <p>EasyFix operon në Maqedoninë e Veriut. Shërbimet e jashtme mund të përpunojnë informacionin ose të kenë qasje në të nga shtete të tjera.</p>
+      <h2 class="text-xl font-bold text-blue-900">9. Siguria</h2>
+      <p>EasyFix përdor masa si ruajtja e fjalëkalimeve në formë hash, kontrollet e sesioneve, të dhënat e verifikimit me afat të kufizuar, kontrollet e qasjes dhe kufizimi i shpeshtësisë së kërkesave. Nëse mendoni se llogaria ose informacioni juaj mund të jetë në rrezik, shkruani në <strong>easyfixservice01@gmail.com</strong>.</p>
+      <h2 class="text-xl font-bold text-blue-900">10. Ruajtja dhe fshirja</h2>
+      <p>EasyFix synon të fshijë ose të anonimizojë të dhënat personale kur ato nuk nevojiten më për qëllimet e përshkruara në këtë Politikë. Kjo përfshin fotografitë dhe logot kur nuk nevojiten më. EasyFix mund t’i ruajë të dhënat e pagesave për detyrime ligjore, tatimore dhe kontabël të zbatueshme, si dhe të dhënat e sigurisë kur nevojiten për të hetuar ose parandaluar mashtrimin ose abuzimin.</p>
+      <p>Mund të kërkoni fshirjen e llogarisë ose të të dhënave duke shkruar në <strong>easyfixservice01@gmail.com</strong>. Profesionistët gjithashtu mund ta nisin fshirjen nga paneli i tyre dhe ta konfirmojnë kërkesën me email. EasyFix kryen anulimin e çdo abonimi të zbatueshëm Premium Listing para se të përfundojë fshirja. Pas fshirjes së suksesshme, EasyFix e përjashton listimin nga rezultatet publike, edhe kur ka kohë të mbetur nga periudha e paguar e Premium Listing.</p>
+      <p>Heqja nga rezultatet publike dhe humbja e qasjes në llogari janë të veçanta nga fshirja e të dhënave përkatëse. Disa të dhëna të listimeve, materialeve pamore, pagesave ose sigurisë mund të ruhen gjatë trajtimit të kërkesës ose kur ka një arsye të lejuar për t’i ruajtur. Kopjet që janë ruajtur tashmë diku tjetër mund të mbeten të disponueshme. Kushtet e Shërbimit shpjegojnë se si fshirja, pezullimi dhe mbyllja e llogarisë ndikojnë në qasjen në kredite dhe në përfitimet e Premium Listing.</p>
+      <h2 class="text-xl font-bold text-blue-900">11. Të drejtat tuaja për privatësi</h2>
+      <p>Kur është e zbatueshme, mund t’i kërkoni EasyFix:</p>
+      <ul class="list-disc space-y-2 pl-6">
+        <li>T’ju japë qasje në të dhënat tuaja personale ose të korrigjojë informacionin e pasaktë.</li>
+        <li>T’i fshijë të dhënat tuaja personale ose të kufizojë përpunimin e tyre.</li>
+        <li>Të shqyrtojë kundërshtimin tuaj ndaj përpunimit.</li>
+        <li>Të regjistrojë tërheqjen e pëlqimit tuaj.</li>
+        <li>T’ju japë një kopje të të dhënave ose t’i vërë në dispozicion për transferueshmëri.</li>
       </ul>
-
-      <h3 class="text-xl font-bold text-blue-900">3) Where data is stored</h3>
-      <ul class="list-disc pl-6 space-y-2">
-        <li><b>Database</b>: Business records are stored in a MongoDB database.</li>
-        <li><b>Images</b>: Logos and photos are stored with Cloudinary (a media storage provider).</li>
+      <p>Për të bërë një kërkesë, shkruani në <strong>easyfixservice01@gmail.com</strong>. EasyFix i trajton kërkesat manualisht me email dhe mund t’ju kërkojë informacionin që është në mënyrë të arsyeshme i nevojshëm për të verifikuar identitetin tuaj. Do të përgjigjemi brenda afatit të përcaktuar nga ligji i zbatueshëm.</p>
+      <p>Gjithashtu mund të paraqisni ankesë pranë autoritetit mbikëqyrës kompetent për mbrojtjen e të dhënave. Këto të drejta për privatësi zbatohen krahas të drejtave të detyrueshme të konsumatorit të përshkruara në Kushtet e Shërbimit.</p>
+      <h2 class="text-xl font-bold text-blue-900">12. Komunikimet dhe ndryshimet e Politikës</h2>
+      <p>Mund të dërgojmë emaile transaksionale dhe operative për verifikimin e llogarisë, sigurinë, fshirjen, blerjet, abonimet ose çështje të tjera të shërbimit. Nëse fillojmë të dërgojmë emaile marketingu, do të kërkojmë pëlqimin tuaj dhe do të ofrojmë mundësinë e çregjistrimit nga këto emaile.</p>
+      <p>Do t’i publikojmë ndryshimet në këtë Politikë në faqen tonë me një datë të re të hyrjes në fuqi. Nëse një ndryshim kërkon njoftim të drejtpërdrejtë ose pëlqim të ri, do t’ju njoftojmë ose do të kërkojmë pëlqimin, sipas rastit.</p>
+    </article>
+    <article lang="mk" data-legal-language="mk" hidden class="space-y-5 rounded-xl bg-white p-4 text-gray-800 leading-relaxed shadow sm:p-6">
+      <h2 class="text-xl font-bold text-blue-900">1. Кои сме ние</h2>
+      <p>EasyFix управува со веб-страницата <code class="break-all">https://easyfix.services</code> и ги поврзува клиентите со локални професионалци. Со EasyFix моментално управува физичко лице во Северна Македонија, кое е одговорно за начинот на кој EasyFix постапува со личните податоци. За барања поврзани со приватноста, прашања или општа поддршка, пишете на <strong>easyfixservice01@gmail.com</strong>.</p>
+      <p>Клиентите и професионалците мора да имаат најмалку 18 години. Регистрацијата за професионалци е бесплатна. Клиентите можат да купат дигитални кредити за да ги отклучат податоците за контакт на професионалците. Професионалците можат да купат изборна месечна претплата за Premium Listing што се обновува секој месец. Клиентите и професионалците самостојно ги договараат услугите и плаќањата за нив. EasyFix не наплатува за професионалните услуги, не врши исплати на професионалците и не обработува плаќања поделени меѓу страните.</p>
+      <h2 class="text-xl font-bold text-blue-900">2. Лични податоци што ги собираме</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Категорија</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Информации со кои постапуваме</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Профили на клиенти</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Име и презиме, адреса на е-пошта, адреса ако е наведена, профилна слика ако е додадена, идентификатор на профилот, улога и статус на профилот.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Профили и огласи на професионалци</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Податоци за профилот и неговиот сопственик, име на огласот, е-пошта и телефон на професионалецот, адреса на огласот, град, држава, категории, опис, лого, фотографии, статус и план на огласот. Ги чуваме координатите на огласот кога геокодирањето е успешно.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Автентикација и проверка</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Хеширани вредности на лозинките, идентификатори на сесии, статус на потврдата на е-поштата и записи за проверка на еднократни кодови, ресетирање лозинки и потврдување дејства поврзани со профилот или огласот. Проверката на професионалците е ограничена на потврда на е-поштата.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Рецензии и оцени</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Оцени со ѕвезди, коментари, прикажани имиња и профилни слики на авторите, датуми на рецензиите и внатрешни референци што ги поврзуваат рецензиите со профилите на клиентите и огласите.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Кредити и отклучувања на контакти</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Салдо на кредити, записи за купување и доделување кредити и записи за тоа кои огласи ги отклучил клиентот.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Плаќања и претплати</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Купени производи, износи, валути, референци за наплата и трансакции, статус на плаќањето и исполнувањето на купувањето, поврати или спорови кога е применливо, како и статус, датуми и информации за откажување на претплатите.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Локација</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Поставки за локација при пребарување, локации на огласите на професионалците и координати добиени од прелистувачот кога ќе изберете Near Me и ќе дадете дозвола за локација.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Поддршка и барања за приватност</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Вашето име, адреса на е-пошта, пораки и други информации што ќе изберете да ги испратите. Може да побараме информации за да го потврдиме вашиот идентитет кога остварувате право поврзано со приватноста.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Технички, безбедносни и аналитички податоци</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Технички информации поврзани со барањата, вклучувајќи IP-адреси за ограничување на зачестеноста на барањата, како и дијагностички информации што настануваат при грешки. Со ваша дозвола, Google Analytics обработува информации за користењето на страниците на кои се применува аналитика, како прегледи на страници и поврзани информации за прелистувачот или уредот.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 class="text-xl font-bold text-blue-900">3. Зошто ги користиме личните податоци</h2>
+      <ul class="list-disc space-y-2 pl-6">
+        <li><strong>За да го обезбедиме EasyFix.</strong> Ги користиме податоците за регистрација и потврда на профили, најава на корисници, управување со огласите и пребарувањето, објавување на доставените рецензии, управување со кредитите и отклучувањата на контакти, администрирање на Premium Listing и одговарање на барањата за услугата. Кога е неопходно, правната основа може да биде исполнување на договорот со вас или преземање чекори што сте ги побарале пред неговото склучување.</li>
+        <li><strong>За работење и заштита на платформата.</strong> Ги користиме податоците за профилот и техничките информации за контрола на пристапот, решавање проблеми и спречување измами и злоупотреба. Кога е применливо, правната основа може да биде легитимните интереси на EasyFix за работење и заштита на платформата, земајќи ги предвид вашите права и интереси.</li>
+        <li><strong>За исполнување на применливите законски барања.</strong> Може да обработуваме и задржуваме информации за да исполниме применливи обврски, како сметководствени и даночни барања или законски основани барања.</li>
+        <li><strong>За обезбедување изборни функции.</strong> Бараме согласност пред да го активираме Google Analytics и дозвола од прелистувачот кога користите Near Me. Ако воведеме маркетиншки пораки по е-пошта, ќе побараме согласност пред да ги испраќаме.</li>
       </ul>
-
-      <h3 class="text-xl font-bold text-blue-900">4) Payments</h3>
-      <p>
-        Payments are handled by LemonSqueezy. We do not store full payment card details on our servers. LemonSqueezy may collect and process
-        payment information according to their policies.
-      </p>
-
-      <h3 class="text-xl font-bold text-blue-900">5) Sharing of information</h3>
-      <p>
-        We share information only as needed to operate the Service:
-      </p>
-      <ul class="list-disc pl-6 space-y-2">
-        <li>With service providers that host data and media (MongoDB hosting, Cloudinary).</li>
-        <li>With payment processors/platforms (LemonSqueezy) to complete transactions and verify payment status.</li>
-        <li>If required by law or to protect rights, safety, and security.</li>
+      <h2 class="text-xl font-bold text-blue-900">4. Јавни огласи, рецензии и податоци за контакт</h2>
+      <p>Објавениот оглас може да ги прикаже јавниот идентификатор, името на огласот, градот, државата, категориите, описот, логото, фотографиите, прикажаниот план и збирните оцени. Јавните рецензии може да ги прикажат името на авторот, профилната слика, оцената, коментарот и датумот. EasyFix го формира прикажаното име од името и презимето на клиентот.</p>
+      <p>Најавен клиент може да искористи еден кредит за да ги отклучи телефонскиот број и адресата на е-пошта на огласот и директно да го контактира професионалецот. Клиентот што веќе го отклучил огласот може повторно да ги види податоците без дополнителен кредит, сè додека се достапни преку EasyFix.</p>
+      <p>EasyFix ги ограничува полињата што ги враќаат јавните API-интерфејси за огласи и рецензии. Овие одговори ги исклучуваат телефонските броеви и адресите на е-пошта на професионалците, приватните улични адреси, точните зачувани координати, внатрешните идентификатори на профилите, податоците за автентикација и внатрешните информации за плаќања и претплати. Салдата на кредитите и записите за плаќања се користат за управување со профилите и работење на платформата.</p>
+      <p>EasyFix не продава лични податоци за маркетинг од трети страни.</p>
+      <h2 class="text-xl font-bold text-blue-900">5. Локација и Near Me</h2>
+      <p>Кога користите Near Me, прелистувачот ве прашува дали му дозволувате на EasyFix да пристапи до вашата локација. Ако дозволите, EasyFix ги користи координатите за да пребара професионалци во ваша близина. Можете да ја одбиете дозволата или да ја смените во поставките на прелистувачот и да продолжите со редовното пребарување. Near Me бара локација кога ја користите функцијата.</p>
+      <p>EasyFix користи OpenStreetMap Nominatim за да ги претвори адресите или населените места од професионалните огласи во координати и ги зачувува координатите на огласот кога пребарувањето е успешно.</p>
+      <h2 class="text-xl font-bold text-blue-900">6. Колачиња, складирање во прелистувачот и аналитика</h2>
+      <p>EasyFix користи неопходни колачиња и функционално складирање во прелистувачот за најава, сесии, обновување пристап до профилот, зачувани поставки за јазик и држава и други функции на страницата. Складирањето во прелистувачот помага да се прикажат и податоците за контакт што веќе сте ги отклучиле. Овие функции работат независно од вашиот избор за аналитика.</p>
+      <p>Google Analytics е изборен и стандардно е исклучен. На страниците на кои се применува аналитика, се вчитува само откако ќе изберете <strong>Прифати аналитика</strong> или кога ќе се вратите со зачувана согласност. Можете да изберете <strong>Одбиј аналитика</strong> и да продолжите да го користите EasyFix. Преку <strong>Поставки за колачиња</strong> можете во секое време да го смените изборот или да ја повлечете согласноста. EasyFix го зачувува изборот во вашиот прелистувач за да го примени при идните посети од истиот прелистувач. Кога ќе ја повлечете согласноста, EasyFix го исклучува собирањето аналитички податоци и ги отстранува аналитичките колачиња на EasyFix до кои страницата има пристап.</p>
+      <p>Страниците за потврда на успешно плаќање и за бришење профил се исклучени од аналитичкото следење. Повлекувањето на согласноста не влијае врз обработката што веќе е извршена врз основа на вашата согласност.</p>
+      <h2 class="text-xl font-bold text-blue-900">7. Плаќања и надворешни услуги</h2>
+      <p>Aristokrates OÜ (AgentaOS) дејствува како Merchant of Record и е официјалниот продавач на дигиталните кредити на EasyFix и на Premium Listing купени преку неговата страница за наплата. EasyFix испраќа податоци за наплата, како вашето име, адресата на е-пошта, избраниот производ и соодветните референци за профилот или огласот. Податоците за плаќање што ги внесувате при наплата се проследуваат преку страницата за наплата на AgentaOS. EasyFix добива информации за трансакциите и претплатите за да доделува кредити, да управува со пристапот до Premium Listing и повторливите обновувања, да ги усогласува записите за купувањата и да постапува по откажувања, поврати или спорови. Условите за користење ги објаснуваат цените, обновувањето и откажувањето.</p>
+      <p>AgentaOS ги обработува податоците на купувачите како контролор за своите активности како Merchant of Record. Видете ја <a class="text-blue-700 underline" href="https://agentaos.ai/privacy">Политиката за приватност на AgentaOS</a>.</p>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Надворешна услуга</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Улога</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Render</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Обезбедува хостирање на веб-страницата и на серверскиот дел.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">MongoDB Atlas</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ја хостира базата на податоци за профили, огласи, рецензии, кредити и оперативни записи.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Cloudinary</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ги чува и испорачува прикачените профилни слики, логоа и фотографии од огласите.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Resend</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Испраќа трансакциски пораки по е-пошта, вклучително и за потврда, ресетирање лозинка и известувања за профил или оглас.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">EmailJS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ги испраќа податоците од контактниот формулар, вклучувајќи ги името, е-поштата и пораката на испраќачот.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Google Analytics</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Го мери користењето на страниците на кои се применува аналитика, кога посетителот ја прифатил.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">OpenStreetMap Nominatim</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Ги претвора адресите или населените места од професионалните огласи во координати.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">AgentaOS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Дејствува како Merchant of Record и обезбедува наплата, известувања за плаќањата и интеграција на претплатите.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">GoDaddy</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Улравува со доменот <code class="break-all">easyfix.services</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>EasyFix може да открие информации и кога тоа е законски задолжително или кога е законски дозволено и неопходно за заштита на правата, безбедноста на лицата или сигурноста на платформата.</p>
+      <h2 class="text-xl font-bold text-blue-900">8. Меѓународен пренос</h2>
+      <p>EasyFix работи во Северна Македонија. Надворешните услуги може да обработуваат информации или да пристапуваат до нив од други држави.</p>
+      <h2 class="text-xl font-bold text-blue-900">9. Безбедност</h2>
+      <p>EasyFix користи мерки како хеширање на лозинките, контрола на сесиите, податоци за проверка со ограничена важност, проверки на пристапот и ограничување на зачестеноста на барањата. Ако сметате дека вашиот профил или вашите информации може да бидат загрозени, пишете на <strong>easyfixservice01@gmail.com</strong>.</p>
+      <h2 class="text-xl font-bold text-blue-900">10. Чување и бришење</h2>
+      <p>EasyFix настојува да ги избрише или анонимизира личните податоци кога тие повеќе не се потребни за целите опишани во оваа Политика. Тоа ги опфаќа и фотографиите и логоата кога повеќе не се потребни. EasyFix може да ги задржи записите за плаќања поради применливи законски, даночни и сметководствени обврски, а безбедносните записи кога се потребни за истражување или спречување измама или злоупотреба.</p>
+      <p>Можете да побарате бришење на профилот или податоците преку <strong>easyfixservice01@gmail.com</strong>. Професионалците можат да започнат бришење и преку својата контролна табла и да го потврдат барањето по е-пошта. EasyFix го спроведува откажувањето на секоја применлива претплата за Premium Listing пред да заврши бришењето. По успешно бришење, EasyFix го исклучува огласот од јавните резултати, дури и ако останува дел од платениот период за Premium Listing.</p>
+      <p>Отстранувањето од јавните резултати и губењето на пристапот до профилот се одвоени од бришењето на податоците на кои тие се засноваат. Некои записи за огласите, медиумските содржини, плаќањата или безбедноста може да се задржат додека се обработува барањето или кога постои дозволена причина за нивно задржување. Копиите што веќе се зачувани на друго место може да останат достапни. Условите за користење објаснуваат како бришењето, суспензијата и затворањето влијаат врз пристапот до кредитите и поволностите на Premium Listing.</p>
+      <h2 class="text-xl font-bold text-blue-900">11. Вашите права поврзани со приватноста</h2>
+      <p>Кога е применливо, можете да побарате од EasyFix:</p>
+      <ul class="list-disc space-y-2 pl-6">
+        <li>Да ви даде пристап до вашите лични податоци или да исправи неточни информации.</li>
+        <li>Да ги избрише вашите лични податоци или да ја ограничи нивната обработка.</li>
+        <li>Да го разгледа вашиот приговор на обработката.</li>
+        <li>Да го евидентира повлекувањето на вашата согласност.</li>
+        <li>Да ви даде копија од податоците или да ги направи достапни за преносливост.</li>
       </ul>
-
-      <h3 class="text-xl font-bold text-blue-900">6) Data retention</h3>
-      <p>
-        We keep business records as long as needed to provide the Service. Expired subscriptions may be removed after a retention period.
-        You can request deletion at any time (see “Data deletion” below).
-      </p>
-
-      <h3 class="text-xl font-bold text-blue-900">7) Your choices & rights</h3>
-      <ul class="list-disc pl-6 space-y-2">
-        <li>Pro users can request deletion of their account and listing from dashboard Settings.</li>
-        <li>You can request correction of inaccurate information.</li>
+      <p>За да поднесете барање, пишете на <strong>easyfixservice01@gmail.com</strong>. EasyFix ги обработува барањата рачно преку е-пошта и може да побара информации што се разумно неопходни за да го потврди вашиот идентитет. Ќе одговориме во рокот пропишан со применливото право.</p>
+      <p>Можете да поднесете и претставка до надлежниот надзорен орган за заштита на личните податоци. Овие права на приватност се применуваат покрај задолжителните права на потрошувачите опишани во Условите за користење.</p>
+      <h2 class="text-xl font-bold text-blue-900">12. Комуникации и измени на Политиката</h2>
+      <p>Може да испраќаме трансакциски и оперативни пораки по е-пошта за потврда на профили, безбедност, бришење, купувања, претплати или други прашања поврзани со услугата. Ако воведеме маркетиншки пораки по е-пошта, ќе побараме согласност и ќе обезбедиме можност за одјава од тие пораки.</p>
+      <p>Измените на оваа Политика ќе ги објавиме на нашата веб-страница со нов датум на стапување во сила. Ако за некоја промена е потребно директно известување или нова согласност, ќе ве известиме или ќе побараме согласност, како што е применливо.</p>
+    </article>
+    <article lang="en" data-legal-language="en" class="space-y-5 rounded-xl bg-white p-4 text-gray-800 leading-relaxed shadow sm:p-6">
+      <h2 class="text-xl font-bold text-blue-900">1. Who we are</h2>
+      <p>EasyFix operates <code class="break-all">https://easyfix.services</code> and connects customers with local professionals. EasyFix is currently operated by an individual in North Macedonia who is responsible for how EasyFix handles personal data. For privacy requests, questions, or general support, email <strong>easyfixservice01@gmail.com</strong>.</p>
+      <p>Customers and professionals must be at least 18 years old. Professional registration is free. Customers can purchase digital credits to unlock professional contact details, and professionals can purchase an optional recurring monthly Premium Listing subscription. Customers and professionals arrange services and service payments independently. EasyFix does not collect payments for professional services, distribute professional payouts, or process split payments.</p>
+      <h2 class="text-xl font-bold text-blue-900">2. Personal data we collect</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Category</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Information we handle</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Customer accounts</td><td class="border border-gray-200 px-3 py-2 text-left align-top">First and last name, email address, address if provided, profile picture if added, account identifier, account role, and account status.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Professional accounts and listings</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Account and owner details, listing name, professional email and phone number, listing address, city, country, categories, description, logo, photographs, listing status, and plan. We store listing coordinates when geocoding succeeds.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Authentication and verification</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Password hashes, session identifiers, email verification status, and records used to verify one-time codes, reset passwords, and confirm account or listing actions. Professional verification is limited to email verification.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Reviews and ratings</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Star ratings, comments, reviewer display names and avatars, review dates, and internal references that associate reviews with customer accounts and listings.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Credits and contact unlocks</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Credit balances, credit purchase and fulfillment records, and records of which listings a customer has unlocked.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Payments and subscriptions</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Products purchased, amounts, currencies, checkout and transaction references, payment and fulfillment status, refunds or disputes where applicable, and subscription status, dates, and cancellation information.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Location</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Search location preferences, professional listing locations, and browser-provided coordinates when you choose Near Me and grant location permission.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Support and privacy requests</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Your name, email address, messages, and other information you choose to send. We may request information to verify your identity when you exercise a privacy right.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Technical, security, and analytics data</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Technical information associated with requests, including IP addresses used for rate limiting, and diagnostic information generated when errors occur. With your permission, Google Analytics processes usage information on eligible pages, such as page views and related browser or device information.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 class="text-xl font-bold text-blue-900">3. Why we use personal data</h2>
+      <ul class="list-disc space-y-2 pl-6">
+        <li><strong>To provide EasyFix.</strong> We use data to register and verify accounts, sign users in, operate listings and search, publish submitted reviews, manage credits and contact unlocks, administer Premium Listings, and respond to service requests. Where necessary, a legal basis may be performance of our agreement with you or taking steps you request before entering it.</li>
+        <li><strong>To operate and protect the platform.</strong> We use account and technical information for access controls, troubleshooting, fraud prevention, and abuse prevention. Where applicable, a legal basis may be EasyFix’s legitimate interests in operating and protecting the platform, taking into account your rights and interests.</li>
+        <li><strong>To meet applicable legal requirements.</strong> We may process and retain information to comply with applicable obligations, such as accounting and tax requirements or lawful requests.</li>
+        <li><strong>To provide optional features.</strong> We ask for consent before enabling Google Analytics and request browser permission when you use Near Me. If we introduce marketing emails, we will ask for consent before sending them.</li>
       </ul>
-
-      <h3 class="text-xl font-bold text-blue-900">8) Data deletion requests</h3>
-      <p>
-        Current pro accounts should request deletion from
-        <a id="dashboardLink" href="pro-dashboard.html" class="text-blue-700 underline font-semibold">Pro Dashboard Settings</a>.
-        This sends an email confirmation before the account and listing are removed from EasyFix.
-      </p>
-
-      <h3 class="text-xl font-bold text-blue-900">9) Contact</h3>
-      <p>
-        If you have questions, contact us via:
-        <a id="contactLink" href="contact.html" class="text-blue-700 underline font-semibold">Contact page</a>.
-      </p>
-    </div>
+      <h2 class="text-xl font-bold text-blue-900">4. Public listings, reviews, and contact details</h2>
+      <p>A published professional listing may show its public listing ID, listing name, city, country, categories, description, logo, photographs, plan presentation, and rating summaries. Public reviews may show the reviewer’s display name, avatar, rating, comment, and review date. EasyFix builds the review display name from the customer’s first and last name.</p>
+      <p>A signed-in customer can use one credit to unlock a listing’s phone number and email address and contact the professional directly. A customer who has already unlocked the listing can access the details again without another credit while they remain available through EasyFix.</p>
+      <p>EasyFix limits the fields its public listing and review endpoints return. Those responses exclude professional phone numbers and email addresses, private street addresses, precise stored coordinates, internal account identifiers, authentication credentials, and internal payment and subscription information. Credit balances and payment records are used for account and platform operations.</p>
+      <p>EasyFix does not sell personal data for third-party marketing.</p>
+      <h2 class="text-xl font-bold text-blue-900">5. Location and Near Me</h2>
+      <p>When you use Near Me, your browser asks whether EasyFix can access your location. If you allow it, EasyFix uses the coordinates to search for nearby professionals. You can refuse permission or change it in your browser settings and continue using ordinary search. Near Me requests location on demand when you use the feature.</p>
+      <p>EasyFix uses OpenStreetMap Nominatim to convert professional listing addresses or localities into coordinates and stores the resulting listing coordinates when a lookup succeeds.</p>
+      <h2 class="text-xl font-bold text-blue-900">6. Cookies, browser storage, and analytics</h2>
+      <p>EasyFix uses essential cookies and functional browser storage for sign-in, sessions, account recovery, saved language and country preferences, and other site features. Browser storage also helps display contact details you have already unlocked. These functions operate independently of your analytics choice.</p>
+      <p>Google Analytics is optional and disabled by default. On eligible pages, it loads only after you select <strong>Accept analytics</strong> or return with a saved acceptance. You can select <strong>Reject analytics</strong> and continue using EasyFix. Use <strong>Cookie settings</strong> to change your choice or withdraw consent at any time. EasyFix stores your choice in your browser so it can apply it across visits on that browser. When you withdraw consent, EasyFix disables collection and removes accessible EasyFix analytics cookies.</p>
+      <p>Checkout success and account deletion pages are excluded from analytics tracking. Withdrawal does not affect processing already carried out on the basis of your consent.</p>
+      <h2 class="text-xl font-bold text-blue-900">7. Payments and external services</h2>
+      <p>Aristokrates OÜ (AgentaOS) acts as Merchant of Record and is the seller of record for EasyFix digital credits and Premium Listing purchased through its checkout. EasyFix sends checkout information such as your name, email address, selected product, and relevant account or listing references. Payment details you enter at checkout go through the hosted checkout. EasyFix receives transaction and subscription information to issue credits, manage Premium access and recurring renewals, reconcile purchases, and handle cancellations, refunds, or disputes. The Terms of Service explain pricing, renewal, and cancellation.</p>
+      <p>AgentaOS processes buyer data as a controller for its Merchant of Record activities. See the <a class="text-blue-700 underline" href="https://agentaos.ai/privacy">AgentaOS Privacy Policy</a>.</p>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[18rem] text-sm">
+          <thead class="bg-blue-50"><tr><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">External service</th><th scope="col" class="border border-gray-200 px-3 py-2 text-left align-top">Role</th></tr></thead>
+          <tbody>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Render</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Hosts the website and backend.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">MongoDB Atlas</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Hosts the database used for accounts, listings, reviews, credits, and operational records.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Cloudinary</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Stores and delivers uploaded profile pictures, logos, and listing photographs.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Resend</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Delivers transactional emails, including verification, password reset, and account or listing notices.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">EmailJS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Delivers contact-form submissions, including the sender’s name, email address, and message.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">Google Analytics</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Measures website usage on eligible pages when the visitor has accepted analytics.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">OpenStreetMap Nominatim</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Converts professional listing addresses or localities into coordinates.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">AgentaOS</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Acts as Merchant of Record and provides checkout, payment events, and subscription integration.</td></tr>
+            <tr><td class="border border-gray-200 px-3 py-2 text-left align-top">GoDaddy</td><td class="border border-gray-200 px-3 py-2 text-left align-top">Provides domain management for <code class="break-all">easyfix.services</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>EasyFix may also disclose information when required by law or where legally permitted and necessary to protect rights, safety, or security.</p>
+      <h2 class="text-xl font-bold text-blue-900">8. International transfers</h2>
+      <p>EasyFix operates in North Macedonia. External services may process or access information from other countries.</p>
+      <h2 class="text-xl font-bold text-blue-900">9. Security</h2>
+      <p>EasyFix uses measures such as password hashing, session controls, time-limited verification credentials, access checks, and rate limiting. If you believe your account or information may be at risk, email <strong>easyfixservice01@gmail.com</strong>.</p>
+      <h2 class="text-xl font-bold text-blue-900">10. Retention and deletion</h2>
+      <p>EasyFix aims to delete or anonymize personal data when it is no longer needed for the purposes described in this policy. This includes photographs and logos when they are no longer required. EasyFix may retain payment records for applicable legal, tax, and accounting obligations, and security records where needed to investigate or prevent fraud or abuse.</p>
+      <p>You can request account or data deletion by emailing <strong>easyfixservice01@gmail.com</strong>. Professionals can also start account deletion through their dashboard and confirm the request by email. EasyFix handles cancellation of any applicable Premium Listing subscription before deletion completes. After successful deletion, EasyFix excludes the listing from public results, including when a paid Premium period has time remaining.</p>
+      <p>Removal from public results and loss of account access are separate from erasure of underlying records. Some listing, media, payment, or security records may be retained while a request is processed or where there is a permitted reason to retain them. Copies already stored elsewhere may remain available. The Terms of Service explain how deletion, suspension, and termination affect access to credits and Premium benefits.</p>
+      <h2 class="text-xl font-bold text-blue-900">11. Your privacy rights</h2>
+      <p>Where applicable, you can ask EasyFix to:</p>
+      <ul class="list-disc space-y-2 pl-6">
+        <li>Give you access to your personal data or correct inaccurate information.</li>
+        <li>Delete your personal data or restrict its processing.</li>
+        <li>Review an objection to processing.</li>
+        <li>Record your withdrawal of consent.</li>
+        <li>Provide a copy of your data or make it available for portability.</li>
+      </ul>
+      <p>Email <strong>easyfixservice01@gmail.com</strong> to make a request. EasyFix handles requests manually by email and may ask for information reasonably needed to verify your identity. We will respond within the time required by applicable law.</p>
+      <p>You may also submit a complaint to the competent data protection supervisory authority. These privacy rights apply alongside the mandatory consumer rights described in the Terms of Service.</p>
+      <h2 class="text-xl font-bold text-blue-900">12. Communications and policy changes</h2>
+      <p>We may send transactional and operational emails about account verification, security, deletion, purchases, subscriptions, or other service matters. If EasyFix introduces marketing emails, we will ask for consent and provide an unsubscribe option.</p>
+      <p>We will post revisions to this policy on the website with a new effective date. If a change requires direct notice or fresh consent, we will provide the notice or request consent as applicable.</p>
+    </article>
   </main>
-
-  <footer class="bg-blue-700 text-white text-center py-6 mt-10">
-    &copy; 2025 EasyFix
+  <footer class="bg-blue-700 text-white text-center py-6">
+    <a class="underline mx-2" href="terms.html" data-i18n="nav_terms"></a>
+    <a href="mailto:easyfixservice01@gmail.com" class="underline break-all">easyfixservice01@gmail.com</a>
   </footer>
-
-  <script>
-    const { pagePath } = window.EASYFIX_CONFIG;
-    document.getElementById("backHomeLink").href = pagePath("index.html");
-    document.getElementById("dashboardLink").href = pagePath("pro-dashboard.html");
-    document.getElementById("contactLink").href = pagePath("contact.html");
-
-    // put a real date when you publish if you want
-    document.getElementById("lastUpdated").textContent = new Date().toISOString().slice(0, 10);
-  </script>
 </body>
 </html>

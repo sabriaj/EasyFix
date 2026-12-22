@@ -55,6 +55,10 @@
         <input id="confirm" type="password" class="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
       </div>
 
+      <label class="flex items-start gap-2 text-sm text-gray-700 mb-4 hidden">
+        <input id="legalAccepted" type="checkbox" class="mt-1" autocomplete="off" required disabled>
+        <span data-i18n="legal_acceptance_html"></span>
+      </label>
       <button type="submit" id="submitBtn"
         class="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3 font-bold transition">
       </button>
@@ -78,6 +82,10 @@ const API_URL = window.EASYFIX_CONFIG.API_URL;
 const { pagePath, goToPage } = window.EASYFIX_CONFIG;
 const { t, applyTranslations, getLang } = window.EASYFIX_I18N;
 const { setUser, apiFetch, apiAuthFetch, translateApiError } = window.EASYFIX_AUTH;
+const legalAccepted = document.getElementById("legalAccepted");
+legalAccepted.addEventListener("invalid", () => legalAccepted.setCustomValidity(window.EASYFIX_I18N.t("legal_required")));
+legalAccepted.addEventListener("change", () => legalAccepted.setCustomValidity(""));
+
 let mode = "login";
 
 function applyPageTranslations() {
@@ -105,6 +113,9 @@ function showStatus(msg, type = "error") {
 
 function updateTexts() {
   const isSignup = mode === "signup";
+  legalAccepted.disabled = !isSignup;
+  legalAccepted.parentElement.classList.toggle("hidden", !isSignup);
+  if (!isSignup) legalAccepted.checked = false;
 
   document.title = isSignup ? "EasyFix - Signup" : "EasyFix - Login";
   document.getElementById("title").innerText = isSignup ? t("login_signup_title") : t("login_login_title");
@@ -140,6 +151,7 @@ document.getElementById("toggleBtn").addEventListener("click", () => {
 
 document.getElementById("authForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (mode === "signup" && !legalAccepted.checked) return showStatus(window.EASYFIX_I18N.t("legal_required"));
 
   const email = document.getElementById("email").value.trim().toLowerCase();
   const password = document.getElementById("password").value;
@@ -227,8 +239,9 @@ document.getElementById("authForm").addEventListener("submit", async (e) => {
 
     const res = await apiAuthFetch(`${API_URL}/user/signup`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "x-lang": window.EASYFIX_I18N.getLang(), "Content-Type": "application/json" },
       body: JSON.stringify({
+        legalAccepted: legalAccepted.checked,
         name,
         surname,
         address,

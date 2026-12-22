@@ -1,17 +1,23 @@
 (function initEasyFixConfig() {
+  const consentScript = document.createElement("script");
+  consentScript.src = new URL("analytics-consent.js", document.currentScript.src).href;
+  document.head.append(consentScript);
+
   const pathname = String(window.location.pathname || "/");
   const host = String(window.location.hostname || "").toLowerCase();
   const configuredBasePath = String(window.localStorage.getItem("easyfix_base_path_override") || "").trim();
-  const configuredApiUrl = String(window.localStorage.getItem("easyfix_api_url_override") || "").trim();
-
-
+  const configuredApiUrl = host === "localhost"
+    ? String(window.localStorage.getItem("easyfix_api_url_override") || "").trim()
+    : "";
   const isLocalStaticHost =
     host === "localhost" ||
     host === "127.0.0.1" ||
     host === "[::1]" ||
     host === "";
-  const defaultApiUrl = "https://easyfix.onrender.com";
-
+  const production = host === "easyfix.services" || host === "www.easyfix.services";
+  const defaultApiUrl = production
+    ? "https://easyfix.onrender.com"
+    : "https://easyfix-dev-1.onrender.com";
   const apiUrl = configuredApiUrl || defaultApiUrl;
   let basePath = "";
 
@@ -49,7 +55,36 @@
     window.location.href = pagePath(page);
   }
 
+  function setPaymentsEnabled(enabled) {
+    const controls = document.querySelector("[data-payment-controls]");
+    controls.disabled = !enabled;
+    controls.style.opacity = enabled ? "" : "0.65";
+    const notice = document.querySelector("[data-i18n='payments_soon']");
+    notice.textContent = window.EASYFIX_I18N.t("payments_soon");
+    notice.hidden = enabled;
+  }
+
+  async function checkPayments() {
+    if (!document.querySelector("[data-payment-controls]")) return;
+    let enabled = false;
+    try {
+      const response = await fetch(`${window.EASYFIX_CONFIG.API_URL}/agentaos/status`, {
+        cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"
+      });
+      if (response.ok) {
+        const status = await response.json();
+        enabled = status.enabled === true && (!production || status.live === true);
+      }
+    } catch {
+      // Keep checkout disabled if the server cannot confirm availability.
+    }
+    setPaymentsEnabled(enabled);
+  }
+
+  document.addEventListener("DOMContentLoaded", checkPayments);
+
   window.EASYFIX_CONFIG = Object.freeze({
+    disablePayments: () => setPaymentsEnabled(false),
     API_URL: apiUrl.replace(/\/+$/, ""),
     BASE_PATH: basePath,
     pagePath,

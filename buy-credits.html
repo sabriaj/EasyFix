@@ -7,8 +7,6 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" href="easyfix-icons-pack/favicon.ico" sizes="any">
   <script src="i18n.js"></script>
-  <script src="https://app.lemonsqueezy.com/js/lemon.js" defer></script>
-  <script src="lemon.js"></script>
 </head>
 <body class="bg-gray-100 min-h-screen flex items-center justify-center p-6">
 
@@ -25,25 +23,29 @@
 
     <div id="userBox" class="mb-6 text-center text-sm font-semibold text-gray-700"></div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <fieldset data-payment-controls disabled class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <button onclick="buyCredits(1)"
         class="rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 p-6 text-center shadow-sm">
         <div class="text-2xl font-black text-blue-600 mb-2">1</div>
         <div class="font-bold text-gray-900" data-i18n="credits_pack_1_title">1 Kredi</div>
+        <div class="text-sm font-extrabold text-blue-700 mt-1" data-i18n="credits_pack_1_price">€1</div>
       </button>
 
       <button onclick="buyCredits(5)"
         class="rounded-2xl border-2 border-blue-600 bg-blue-50 hover:bg-blue-100 p-6 text-center shadow-sm">
         <div class="text-2xl font-black text-blue-700 mb-2">5</div>
         <div class="font-bold text-gray-900" data-i18n="credits_pack_5_title">5 Kredi</div>
+        <div class="text-sm font-extrabold text-blue-700 mt-1" data-i18n="credits_pack_5_price">€4</div>
       </button>
 
       <button onclick="buyCredits(10)"
         class="rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 p-6 text-center shadow-sm">
         <div class="text-2xl font-black text-blue-600 mb-2">10</div>
         <div class="font-bold text-gray-900" data-i18n="credits_pack_10_title">10 Kredi</div>
+        <div class="text-sm font-extrabold text-blue-700 mt-1" data-i18n="credits_pack_10_price">€9</div>
       </button>
-    </div>
+    </fieldset>
+    <p hidden role="status" class="mt-3 text-center text-sm font-semibold text-blue-800" data-i18n="payments_soon"></p>
 
     <p id="status" class="text-center text-sm text-gray-600 mt-6"></p>
 
@@ -57,7 +59,7 @@
 <script>
 const API_URL = window.EASYFIX_CONFIG.API_URL;
 const { pagePath, goToPage } = window.EASYFIX_CONFIG;
-const { getUser, setUser, clearUser, apiFetch, translateApiError } = window.EASYFIX_AUTH;
+const { getUser, clearUser, apiFetch, translateApiError } = window.EASYFIX_AUTH;
 const { getLang, setLang, t, applyTranslations } = window.EASYFIX_I18N;
 document.getElementById("backHomeLink").href = pagePath("index.html");
 
@@ -98,44 +100,7 @@ function renderUserSummary(userData) {
   });
 }
 
-function updateCreditsUI(credits) {
-  const user = getUser();
-  if (!user) return;
-
-  setUser({ ...user, credits });
-}
-
-async function handleSuccessReturn() {
-  const params = new URLSearchParams(window.location.search);
-
-  if (params.get("success") !== "1") return;
-
-  const user = getUser();
-  if (!user || !user.id) return;
-
-  showStatus(t("credits_refreshing"));
-
-  setTimeout(async () => {
-    try {
-      const res = await apiFetch(`${API_URL}/user/me/${user.id}`);
-      const data = await res.json();
-
-      if (!res.ok) {
-        showStatus(t("credits_payment_refresh_pending"), true);
-        return;
-      }
-
-      updateCreditsUI(data.user.credits);
-      renderUserSummary(data.user);
-
-      showStatus(t("credits_payment_success"));
-    } catch (err) {
-      console.error(err);
-      showStatus(t("credits_refresh_error"), true);
-    }
-  }, 1500);
-}
-
+let returnRefreshAttempts = 0;
 async function loadUser() {
   const user = getUser();
 
@@ -162,8 +127,16 @@ async function loadUser() {
     renderUserSummary(data.user);
 
     if (window.location.search.includes("success=1")) {
-      showStatus(t("credits_payment_pending"));
-      setTimeout(loadUser, 2500);
+      const params = new URLSearchParams(window.location.search);
+      const expected = Number(params.get("before") || 0) + Number(params.get("pack") || 0);
+      if (Number(data.user.credits || 0) >= expected && Number(params.get("pack") || 0) > 0) {
+        showStatus(t("credits_payment_success"));
+      } else {
+        showStatus(t("credits_payment_pending"));
+        returnRefreshAttempts += 1;
+        if (returnRefreshAttempts < 20) setTimeout(loadUser, 2500);
+        else showStatus(t("credits_payment_refresh_pending"), true);
+      }
     }
   } catch (err) {
     console.error(err);
@@ -182,7 +155,7 @@ async function buyCredits(pack) {
   showStatus(t("credits_connecting_payment"));
 
   try {
-    const res = await apiFetch(`${API_URL}/credits/buy`, {
+    const res = await apiFetch(`${API_URL}/agentaos/credits/buy`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -194,6 +167,10 @@ async function buyCredits(pack) {
     });
 
     const data = await res.json();
+    if (data.error_code === "PAYMENTS_NOT_CONFIGURED") {
+      showStatus("");
+      return window.EASYFIX_CONFIG.disablePayments();
+    }
 
     if (!res.ok) {
       showStatus(translateApiError(data.error_code, "api_server_error"), true);
@@ -214,7 +191,6 @@ async function buyCredits(pack) {
 
 applyPageLanguage();
 loadUser();
-handleSuccessReturn();
 </script>
 </body>
 </html>

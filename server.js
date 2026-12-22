@@ -9,7 +9,9 @@ import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
 import { Resend } from "resend";
 import bcrypt from "bcrypt";
+import { AgentaOS } from "@agentaos/pay";
 import { createRequireAdmin } from "./lib/admin-auth.js";
+import { registerAccountDeletionRoutes } from "./lib/account-deletion.js";
 import { registerAdminRoutes } from "./lib/admin-routes.js";
 import { createRequireUserSession, requireRole } from "./lib/auth.js";
 import {
@@ -18,12 +20,14 @@ import {
   unlockFirmContact
 } from "./lib/contact-unlock.js";
 import { sendError } from "./lib/http.js";
+import { registerPublicListingRoutes } from "./lib/public-listing-routes.js";
 import { registerOwnerRoutes } from "./lib/owner-routes.js";
 import { registerPayNowRoutes } from "./lib/pay-now-routes.js";
 import { runCleanup as runCleanupMaintenance } from "./lib/maintenance.js";
 import { processPaymentWebhook } from "./lib/payment-webhook.js";
 import { applyCategoryPlanLimit, parseCategoriesFromBody } from "./lib/plan-helpers.js";
 import { createPaymentVariantHelpers } from "./lib/payment-variants.js";
+import { agentaKeyMode, createAgentaProductHelpers, handleAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "./lib/agentaos-payments.js";
 import { createRateLimiter, getRateLimitClientIp } from "./lib/rate-limit.js";
 import {
   appendResponseCookie,
@@ -105,10 +109,10 @@ app.use((req, res, next) => {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://app.lemonsqueezy.com",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com",
     "connect-src 'self' https:",
-    "frame-src https://app.lemonsqueezy.com",
-    "form-action 'self' https://app.lemonsqueezy.com"
+    "frame-src https://app.agentaos.ai",
+    "form-action 'self' https://app.agentaos.ai"
   ].join("; ");
 
   res.setHeader("Content-Security-Policy", csp);
@@ -196,6 +200,20 @@ const VARIANT_PREMIUM = String(process.env.VARIANT_PREMIUM || "");
 const VARIANT_CREDITS_1 = String(process.env.VARIANT_CREDITS_1 || "");
 const VARIANT_CREDITS_5 = String(process.env.VARIANT_CREDITS_5 || "");
 const VARIANT_CREDITS_10 = String(process.env.VARIANT_CREDITS_10 || "");
+
+const AGENTAOS_API_KEY = String(process.env.AGENTAOS_API_KEY || "").trim();
+const AGENTAOS_WEBHOOK_SECRET = String(process.env.AGENTAOS_WEBHOOK_SECRET || "").trim();
+const AGENTAOS_PRODUCT_PREMIUM = String(process.env.AGENTAOS_PRODUCT_PREMIUM || "3dade5ed-b72c-46bf-aa13-8b7b54377818").trim();
+const AGENTAOS_PRODUCT_CREDITS_1 = String(process.env.AGENTAOS_PRODUCT_CREDITS_1 || "5b2e91d3-9123-4ba0-ad9d-9c8c29284323").trim();
+const AGENTAOS_PRODUCT_CREDITS_5 = String(process.env.AGENTAOS_PRODUCT_CREDITS_5 || "36e362cd-785e-4de8-8fdc-36761fed201c").trim();
+const AGENTAOS_PRODUCT_CREDITS_10 = String(process.env.AGENTAOS_PRODUCT_CREDITS_10 || "9dfccb84-fce0-46fb-814c-8bb6c85d3440").trim();
+const agentaMode = agentaKeyMode(AGENTAOS_API_KEY, process.env.FRONTEND_BASE_URL, process.env.RENDER_EXTERNAL_HOSTNAME);
+const agentaosClient = agentaMode ? new AgentaOS(AGENTAOS_API_KEY) : null;
+const agentaProducts = createAgentaProductHelpers({ premium: AGENTAOS_PRODUCT_PREMIUM, credits1: AGENTAOS_PRODUCT_CREDITS_1, credits5: AGENTAOS_PRODUCT_CREDITS_5, credits10: AGENTAOS_PRODUCT_CREDITS_10 });
+const AGENTAOS_EXPECTED_LIVEMODE = agentaMode === "live";
+// Keep the existing test product defaults, but never infer live checkout links.
+const hasLiveProducts = ["PREMIUM", "CREDITS_1", "CREDITS_5", "CREDITS_10"]
+  .every(name => process.env[`AGENTAOS_PRODUCT_${name}`]?.trim());
 
 
 
@@ -361,6 +379,8 @@ const firmaSchema = new mongoose.Schema(
 
     delete_token_hash: String,
     delete_token_expires: Date,
+    deletion_lock_token: String,
+    deletion_lock_until: Date,
 
     paid_reminder_7d_sent_at: Date,
     paid_reminder_1d_sent_at: Date,
@@ -408,6 +428,16 @@ const firmaSchema = new mongoose.Schema(
 is_boosted: { type: Boolean, default: false, index: true },
 boost_expires_at: Date,
 
+agentaos_customer_id: String,
+agentaos_subscription_id: { type: String, index: true },
+agentaos_product_id: String,
+agentaos_subscription_status: String,
+agentaos_current_period_start: Date,
+agentaos_current_period_end: Date,
+agentaos_cancel_at_period_end: Boolean,
+  payment_lock_token: String,
+  payment_lock_until: Date,
+
 payment_status: { type: String, default: "active", index: true }, // active | expired
 
 
@@ -452,6 +482,81 @@ const webhookReceiptSchema = new mongoose.Schema(
   { timestamps: true }
 );
 const WebhookReceipt = mongoose.model("WebhookReceipt", webhookReceiptSchema);
+
+const agentaEventReceiptSchema = new mongoose.Schema({
+  event_key: { type: String, unique: true, sparse: true, required: true, index: true },
+  event_id: { type: String, required: true, index: true },
+  event_type: { type: String, required: true },
+  status: { type: String, enum: ["processing", "processed", "retry_wait", "failed", "permanent_failed"], required: true, index: true },
+  claim_token: String,
+  lease_until: Date,
+  attempt_count: { type: Number, default: 0 },
+  next_retry_at: Date,
+  failure_kind: String,
+  last_error: String,
+  event_payload: mongoose.Schema.Types.Mixed,
+  processed_at: Date
+}, { timestamps: true });
+agentaEventReceiptSchema.index({ status: 1, next_retry_at: 1, lease_until: 1 });
+const AgentaEventReceipt = mongoose.model("AgentaEventReceipt", agentaEventReceiptSchema);
+
+const agentaPaymentSchema = new mongoose.Schema({
+  provider: { type: String, default: "agentaos", index: true },
+  provider_transaction_id: { type: String, unique: true, required: true, index: true },
+  provider_session_id: { type: String, required: true, index: true },
+  provider_event_id: String,
+  provider_subscription_id: { type: String, index: true },
+  provider_customer_id: String,
+  dispute_id: String,
+  dispute_status: String,
+  user_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  firm_id: { type: mongoose.Schema.Types.ObjectId, ref: "Firma", index: true },
+  product_id: { type: String, required: true, index: true },
+  product_kind: { type: String, enum: ["credits", "premium"], required: true },
+  credit_amount: { type: Number, default: 0 },
+  amount: String,
+  currency: String,
+  status: { type: String, default: "pending", index: true },
+  fulfillment_status: { type: String, enum: ["pending", "fulfilled", "failed", "disputed"], default: "pending", index: true },
+  livemode: { type: Boolean, required: true },
+  paid_at: Date,
+  refunded_at: Date
+}, { timestamps: true });
+const AgentaPayment = mongoose.model("AgentaPayment", agentaPaymentSchema);
+
+const agentaSubscriptionSchema = new mongoose.Schema({
+  provider_subscription_id: { type: String, unique: true, required: true, index: true },
+  provider_customer_id: String,
+  user_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  firm_id: { type: mongoose.Schema.Types.ObjectId, ref: "Firma", index: true },
+  product_id: String,
+  link_id: String,
+  provider_status: { type: String, index: true },
+  currency: String,
+  amount_minor: Number,
+  current_period_start: Date,
+  current_period_end: Date,
+  cancel_at_period_end: Boolean,
+  last_successful_payment_at: Date,
+  last_event_type: String,
+  last_event_id: String,
+  event_ids: { type: [String], default: [] },
+  lock_token: String,
+  lock_until: Date,
+  lock_fence: { type: Number, default: 0 },
+  livemode: Boolean
+}, { timestamps: true });
+const AgentaSubscription = mongoose.model("AgentaSubscription", agentaSubscriptionSchema);
+
+const agentaCheckoutAttemptSchema = new mongoose.Schema({
+  scope: { type: String, unique: true, required: true, index: true },
+  idempotency_key: { type: String, required: true },
+  status: { type: String, enum: ["creating", "pending", "completed", "failed"], default: "creating", index: true },
+  checkout_url: String,
+  session_id: { type: String, index: true },
+  expires_at: { type: Date, required: true }
+}, { timestamps: true });
+const AgentaCheckoutAttempt = mongoose.model("AgentaCheckoutAttempt", agentaCheckoutAttemptSchema);
 
 /* ================= PLAN RULES ================= */
 const planPhotoLimit = { free: 3, premium: 10 };
@@ -516,7 +621,7 @@ const requireAdmin = createRequireAdmin({ adminKey: ADMIN_KEY, sendError });
 
 /* ================= JSON (SKIP WEBHOOK RAW BODY) ================= */
 app.use((req, res, next) => {
-  if (req.path === "/webhook") {
+  if (req.path === "/webhook" || req.path === "/agentaos/webhook") {
     return next();
   }
   return jsonBodyParser(req, res, next);
@@ -635,6 +740,47 @@ app.post("/webhook", express.raw({ type: "application/json" }), async (req, res)
   }
 });
 
+app.post("/agentaos/webhook", express.raw({ type: "application/json" }), async (req, res) => {
+  if (!AGENTAOS_API_KEY || !AGENTAOS_WEBHOOK_SECRET || !agentaosClient) {
+    return res.status(503).send("Webhook is not configured");
+  }
+  if (!AGENTAOS_API_KEY.startsWith("sk_test_") && !AGENTAOS_API_KEY.startsWith("sk_live_")) {
+    return res.status(503).send("Payment mode is not configured");
+  }
+  try {
+    const result = await handleAgentaOSWebhook({
+      rawBody: req.body,
+      signature: String(req.headers["x-agentaos-signature"] || ""),
+      secret: AGENTAOS_WEBHOOK_SECRET,
+      client: agentaosClient,
+      EventReceipt: AgentaEventReceipt,
+      AgentaPayment,
+      AgentaSubscription,
+      CheckoutAttempt: AgentaCheckoutAttempt,
+      User,
+      Firma,
+      products: agentaProducts,
+      expectedLivemode: AGENTAOS_EXPECTED_LIVEMODE,
+      loadLatestSubscription: async (subscriptionId) => {
+        if (!agentaosClient) return null;
+        let offset = 0;
+        for (;;) {
+          const page = await agentaosClient.subscriptions.list({ limit: 100, offset });
+          const match = page.items.find((item) => String(item.id) === subscriptionId);
+          if (match) return match;
+          if (!page.hasMore) return null;
+          offset += page.items.length;
+        }
+      },
+      log: (message, detail) => errorWithTime(message, detail)
+    });
+    return res.status(result.status).send(result.text);
+  } catch (err) {
+    errorWithTime("AGENTAOS WEBHOOK PROCESSING ERROR:", err);
+    return res.status(500).send("Webhook processing failed");
+  }
+});
+
 
 /* ================= CONTACT UNLOCKS ================= */
 const contactUnlockSchema = new mongoose.Schema(
@@ -653,6 +799,8 @@ const ContactUnlock = mongoose.model("ContactUnlock", contactUnlockSchema);
 /* ================= USERS ================= */
 const userSchema = new mongoose.Schema(
   {
+    legal_accepted_at: Date,
+    legal_revision: String,
     name: String,
     surname: String,
     address: String,
@@ -671,6 +819,7 @@ const userSchema = new mongoose.Schema(
     },
 
     credits: { type: Number, default: 0 },
+    agentaos_credit_transactions: { type: [String], default: [] },
 
     email_verified: { type: Boolean, default: false },
     email_verified_at: Date,
@@ -695,6 +844,8 @@ const User = mongoose.model("User", userSchema);
 
 const pendingSignupSchema = new mongoose.Schema(
   {
+    legal_accepted_at: Date,
+    legal_revision: String,
     name: String,
     surname: String,
     address: String,
@@ -831,43 +982,25 @@ notificationSchema.index({ recipient_user_id: 1, createdAt: -1 });
 
 const Notification = mongoose.model("Notification", notificationSchema);
 
-async function appendReviewSummariesToFirms(firms = []) {
-  const list = Array.isArray(firms) ? firms : [];
-  const ids = list.map(firm => firm?._id).filter(Boolean);
-  if (!ids.length) return list;
+/* ================= USER SIGNUP (CLIENT) ================= */
+// Bump this combined revision when either published document changes.
+const LEGAL_REVISION = "terms-v1+privacy-v1";
 
-  const summaries = await Review.aggregate([
-    { $match: { firm_id: { $in: ids } } },
-    {
-      $group: {
-        _id: "$firm_id",
-        averageRating: { $avg: "$rating" },
-        reviewCount: { $sum: 1 }
-      }
-    }
-  ]);
-
-  const summaryMap = new Map(
-    summaries.map(item => [
-      String(item._id),
-      {
-        averageRating: Math.round(Number(item.averageRating || 0) * 10) / 10,
-        reviewCount: Number(item.reviewCount || 0)
-      }
-    ])
-  );
-
-  return list.map(firm => ({
-    ...firm,
-    averageRating: summaryMap.get(String(firm._id))?.averageRating || 0,
-    reviewCount: summaryMap.get(String(firm._id))?.reviewCount || 0
-  }));
+function missingAcceptance(req, res) {
+  const messages = {
+    sq: "Për të vazhduar, prano kushtet dhe konfirmo se ke lexuar politikën e privatësisë.",
+    mk: "За да продолжите, прифатете ги условите и потврдете дека ја прочитавте политиката за приватност.",
+    en: "Please accept the terms and confirm you have read the privacy policy to continue.",
+  };
+  const lang = req.get("x-lang");
+  return sendError(res, 400, "LEGAL_REQUIRED", {
+    message: Object.hasOwn(messages, lang) ? messages[lang] : messages.mk,
+  });
 }
 
-
-/* ================= USER SIGNUP (CLIENT) ================= */
 app.post("/user/signup", authRateLimiter, async (req, res) => {
   try {
+    if (req.body?.legalAccepted !== true) return missingAcceptance(req, res);
     let { name, surname, address, email, password } = req.body;
 
     email = normalizeEmail(email);
@@ -918,6 +1051,8 @@ app.post("/user/signup", authRateLimiter, async (req, res) => {
       pendingSignup = new PendingSignup({ email });
     }
 
+    pendingSignup.legal_accepted_at = new Date();
+    pendingSignup.legal_revision = LEGAL_REVISION;
     pendingSignup.name = name;
     pendingSignup.surname = surname;
     pendingSignup.address = address;
@@ -943,6 +1078,7 @@ app.post("/user/signup", authRateLimiter, async (req, res) => {
 /* ================= PRO SIGNUP ================= */
 app.post("/pro/signup", authRateLimiter, async (req, res) => {
   try {
+    if (req.body?.legalAccepted !== true) return missingAcceptance(req, res);
     let { name, surname, address, email, password } = req.body;
 
     email = normalizeEmail(email);
@@ -1024,6 +1160,8 @@ app.post("/pro/signup", authRateLimiter, async (req, res) => {
     const sessionToken = crypto.randomBytes(32).toString("hex");
 
     const user = await User.create({
+      legal_accepted_at: new Date(),
+      legal_revision: LEGAL_REVISION,
       name,
       surname,
       address,
@@ -1188,6 +1326,10 @@ app.post("/auth/verify-email", emailOtpVerifyLimiter, async (req, res) => {
       return sendError(res, 400, "INVALID_CODE");
     }
 
+    if (!pendingSignup.legal_accepted_at || !pendingSignup.legal_revision) {
+      return missingAcceptance(req, res);
+    }
+
     const existingUser = await User.findOne({ email, deleted_at: { $exists: false } });
     if (existingUser) {
       const isStaleUnverifiedClient =
@@ -1204,6 +1346,8 @@ app.post("/auth/verify-email", emailOtpVerifyLimiter, async (req, res) => {
     }
 
     const user = await User.create({
+      legal_accepted_at: pendingSignup.legal_accepted_at,
+      legal_revision: pendingSignup.legal_revision,
       name: pendingSignup.name,
       surname: pendingSignup.surname,
       address: pendingSignup.address,
@@ -1757,35 +1901,6 @@ app.post("/contact", contactLimiter, requireUserSession, requireRole("client"), 
 });
 
 /* ================= REVIEWS ================= */
-app.get("/firms/:id/reviews", async (req, res) => {
-  try {
-    const firmId = String(req.params.id || "").trim();
-
-    if (!isValidObjectId(mongoose, firmId)) {
-      return sendError(res, 400, "INVALID_FIELDS");
-    }
-
-    const reviews = await Review.find({ firm_id: firmId })
-      .select("-__v")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    const avg = reviews.length
-      ? reviews.reduce((sum, item) => sum + Number(item.rating || 0), 0) / reviews.length
-      : 0;
-
-    return res.json({
-      success: true,
-      averageRating: Math.round(avg * 10) / 10,
-      count: reviews.length,
-      reviews
-    });
-  } catch (err) {
-    errorWithTime("REVIEWS LIST ERROR:", err);
-    return sendError(res, 500, "SERVER_ERROR");
-  }
-});
-
 app.post("/firms/:id/reviews", requireUserSession, requireRole("client"), async (req, res) => {
   try {
     const firmId = String(req.params.id || "").trim();
@@ -1976,6 +2091,54 @@ registerPayNowRoutes({
   isFirmVisibleStatus
 });
 
+registerAgentaCheckoutRoutes({
+  app,
+  checkoutMode: AGENTAOS_WEBHOOK_SECRET && (!AGENTAOS_EXPECTED_LIVEMODE || hasLiveProducts) ? agentaMode : null,
+  AgentaOS: agentaosClient,
+  products: agentaProducts,
+  User,
+  Firma,
+  AgentaSubscription,
+  requireUserSession,
+  requireRole,
+  sendError,
+  FRONTEND_BASE_URL,
+  FRONTEND_SUCCESS_URL,
+  errorWithTime,
+  getPayNowFirm: async (req) => {
+    const tokenHash = getCookieValue(req, COOKIE_NAMES.paySession);
+    if (!tokenHash) return null;
+    const firm = await Firma.findOne({ pay_token_hash: tokenHash, pay_token_expires: { $gt: new Date() }, deleted_at: null })
+      .select("_id email name deleted_at")
+      .lean();
+    return firm && isRealFirmRecord(firm) ? firm : null;
+  },
+  CheckoutAttempt: AgentaCheckoutAttempt
+});
+
+const agentaRecoveryTimer = setInterval(() => {
+  if (mongoose.connection.readyState !== 1 || !AGENTAOS_WEBHOOK_SECRET || !agentaosClient) return;
+  recoverExpiredAgentaOSReceipts({
+    EventReceipt: AgentaEventReceipt,
+    processing: {
+      EventReceipt: AgentaEventReceipt, AgentaPayment, AgentaSubscription, CheckoutAttempt: AgentaCheckoutAttempt,
+      User, Firma, products: agentaProducts, expectedLivemode: AGENTAOS_EXPECTED_LIVEMODE,
+      loadLatestSubscription: async (subscriptionId) => {
+        let offset = 0;
+        for (;;) {
+          const page = await agentaosClient.subscriptions.list({ limit: 100, offset });
+          const match = page.items.find((item) => String(item.id) === subscriptionId);
+          if (match) return match;
+          if (!page.hasMore) return null;
+          offset += page.items.length;
+        }
+      }
+    },
+    log: (message, detail) => errorWithTime(message, detail)
+  }).catch(() => errorWithTime("AgentaOS receipt recovery scan failed"));
+}, 10_000);
+agentaRecoveryTimer.unref?.();
+
 /* ================= DATA DELETION ================= */
 async function sendDeleteConfirmationForFirm({ firm, reason = "" }) {
   const token = makeToken();
@@ -2054,67 +2217,20 @@ app.post("/pro/account/delete-request", requireUserSession, requireRole("pro"), 
   }
 });
 
-app.post("/delete-confirm", emailActionLimiter, async (req, res) => {
-  try {
-    const bodyToken = String(req.body?.token || req.body?.delete_token || req.body?.t || "").trim();
-    const tokenHash = bodyToken ? sha256Hex(bodyToken) : getCookieValue(req, COOKIE_NAMES.deleteSession);
-    if (!tokenHash) return res.status(400).json({ success: false, error: "Missing delete token" });
-
-    const firm = await Firma.findOne({
-      delete_token_hash: tokenHash,
-      delete_token_expires: { $gt: new Date() },
-    }).select("_id email owner_user_id").lean();
-
-    if (!firm) {
-      clearCookie(res, COOKIE_NAMES.deleteSession);
-      return res.status(400).json({ success: false, error: "Invalid or expired link" });
-    }
-
-    const nowD = new Date();
-
-    await Firma.updateOne(
-      { _id: firm._id },
-      {
-        $set: {
-          deleted_at: nowD,
-          payment_status: "expired",
-          expires_at: nowD,
-        },
-        $unset: { delete_token_hash: "", delete_token_expires: "" },
-      }
-    );
-
-    if (firm.owner_user_id) {
-      const deletedEmail = `deleted-${String(firm.owner_user_id)}@deleted.easyfix.local`;
-      await User.updateOne(
-        { _id: firm.owner_user_id, role: "pro" },
-        {
-          $set: {
-            name: "Deleted",
-            surname: "Account",
-            address: "",
-            avatarUrl: "",
-            email: deletedEmail,
-            password_hash: "",
-            deleted_at: nowD
-          },
-          $unset: {
-            session_token: "",
-            email_otp_hash: "",
-            email_otp_expires: ""
-          }
-        }
-      );
-
-      await Notification.deleteMany({ recipient_user_id: firm.owner_user_id });
-    }
-
-    clearCookie(res, COOKIE_NAMES.deleteSession);
-    return res.json({ success: true });
-  } catch (err) {
-    errorWithTime("DELETE CONFIRM ERROR:", err);
-    return res.status(500).json({ success: false, error: "Server error" });
-  }
+registerAccountDeletionRoutes({
+  app,
+  emailActionLimiter,
+  Firma,
+  User,
+  Notification,
+  AgentaOS: agentaosClient,
+  AgentaSubscription,
+  products: agentaProducts,
+  sha256Hex,
+  getCookieValue,
+  clearCookie,
+  COOKIE_NAMES,
+  errorWithTime
 });
 
 app.post("/delete/session", emailActionLimiter, async (req, res) => {
@@ -2438,72 +2554,16 @@ app.post(
 
 
 /* ================= PUBLIC ================= */
-app.get("/firms", async (req, res) => {
-  try {
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-
-    const qCountry = String(req.query.country || "").trim().toUpperCase();
-
-    const notDeleted = {
-      $or: [{ deleted_at: { $exists: false } }, { deleted_at: null }],
-    };
-
-    const activeOnly = {
-  $and: [
-    notDeleted,
-    { payment_status: "active" },
-    { name: { $exists: true, $nin: [null, ""] } }
-  ],
-};
-
-    let query = activeOnly;
-
-    if (/^[A-Z]{2}$/.test(qCountry)) {
-      if (qCountry === "MK") {
-        query = {
-          $and: [
-            activeOnly,
-            {
-              $or: [
-                { country: "MK" },
-                { country: { $exists: false } },
-                { country: null },
-                { country: "" },
-              ],
-            },
-          ],
-        };
-      } else {
-        query = {
-          $and: [activeOnly, { country: qCountry }],
-        };
-      }
-    }
-
-    const firms = await Firma.find(query)
-      .select("-__v")
-      .sort({ is_boosted: -1, createdAt: -1 })
-      .lean();
-
-    const normalized = await appendReviewSummariesToFirms(firms.map(f => {
-      const safePhotos = Array.isArray(f.photos) ? f.photos : [];
-      const visiblePhotos = f.plan === "premium"
-        ? safePhotos.slice(0, planPhotoLimit.premium)
-        : safePhotos.slice(0, planPhotoLimit.free);
-
-      return {
-        ...f,
-        photos: visiblePhotos
-      };
-    }));
-
-    return res.json(normalized);
-  } catch (err) {
-    errorWithTime("FIRMS ERROR:", err);
-    return res.status(500).send("Server error");
-  }
+registerPublicListingRoutes({
+  app,
+  Firma,
+  Review,
+  photoLimits: planPhotoLimit,
+  isValidId: (value) => isValidObjectId(mongoose, value),
+  requireUserSession,
+  requireRole,
+  errorWithTime
 });
-
 
 /* ================= GET PRO FIRM BY USER ================= */
 app.get("/pro/firma/me/:userId", requireUserSession, requireRole("pro"), async (req, res) => {
@@ -2819,159 +2879,6 @@ app.put(
   }
 );
 
-
-/* ================= NEAR ME ================= */
-app.get("/firms/near", async (req, res) => {
-  try {
-    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-
-    const qCountry = String(req.query.country || "").trim().toUpperCase();
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-
-    let radiusKm = Number(req.query.radius_km || 25);
-    if (!Number.isFinite(radiusKm)) radiusKm = 25;
-    radiusKm = Math.max(1, Math.min(radiusKm, 200));
-    const radiusM = radiusKm * 1000;
-
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      return sendError(res, 400, "MISSING_LAT_LNG");
-    }
-
-    const geoClause = {
-      location: {
-        $nearSphere: {
-          $geometry: { type: "Point", coordinates: [lng, lat] },
-          $maxDistance: radiusM,
-        },
-      },
-    };
-
-    const notDeleted = {
-      $or: [{ deleted_at: { $exists: false } }, { deleted_at: null }],
-    };
-
-    const activeOnly = {
-  $and: [
-    notDeleted,
-    { payment_status: "active" },
-    { name: { $exists: true, $nin: [null, ""] } }
-  ],
-};
-
-    let query = null;
-
-    if (/^[A-Z]{2}$/.test(qCountry)) {
-      if (qCountry === "MK") {
-        query = {
-          $and: [
-            activeOnly,
-            geoClause,
-            {
-              $or: [
-                { country: "MK" },
-                { country: { $exists: false } },
-                { country: null },
-                { country: "" },
-              ],
-            },
-          ],
-        };
-      } else {
-        query = { $and: [activeOnly, geoClause, { country: qCountry }] };
-      }
-    } else {
-      query = { $and: [activeOnly, geoClause] };
-    }
-
-    const firms = await Firma.find(query)
-      .select("-__v")
-      .sort({ is_boosted: -1, createdAt: -1 })
-      .lean();
-
-    const normalized = await appendReviewSummariesToFirms(firms.map(f => {
-      const safePhotos = Array.isArray(f.photos) ? f.photos : [];
-      const visiblePhotos = f.plan === "premium"
-        ? safePhotos.slice(0, planPhotoLimit.premium)
-        : safePhotos.slice(0, planPhotoLimit.free);
-
-      return {
-        ...f,
-        photos: visiblePhotos
-      };
-    }));
-
-    return res.json(normalized);
-  } catch (err) {
-    errorWithTime("FIRMS NEAR ERROR:", err);
-    return res.status(500).json({ success: false, error: "Server error" });
-  }
-});
-
-app.get("/firms/:id", async (req, res) => {
-  try {
-    const firmId = String(req.params.id || "").trim();
-
-    if (!isValidObjectId(mongoose, firmId)) {
-      return sendError(res, 400, "INVALID_FIELDS");
-    }
-
-    const firm = await Firma.findOne({
-      $or: [
-        { _id: firmId },
-        { owner_user_id: firmId }
-      ]
-    })
-      .select("-__v")
-      .lean();
-
-    if (!firm || !isRealFirmRecord(firm) || !isFirmVisibleStatus(firm.payment_status)) {
-      return sendError(res, 404, "FIRM_NOT_FOUND");
-    }
-
-    const safePhotos = Array.isArray(firm.photos) ? firm.photos : [];
-    const visiblePhotos = firm.plan === "premium"
-      ? safePhotos.slice(0, planPhotoLimit.premium)
-      : safePhotos.slice(0, planPhotoLimit.free);
-
-    const reviews = await Review.find({ firm_id: firm._id })
-      .select("-__v")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    const avg = reviews.length
-      ? reviews.reduce((sum, item) => sum + Number(item.rating || 0), 0) / reviews.length
-      : 0;
-
-    const publicFirm = {
-      _id: firm._id,
-      name: firm.name,
-      address: firm.address,
-      city: firm.city,
-      description: firm.description || "",
-      categories: Array.isArray(firm.categories) ? firm.categories : undefined,
-      category: firm.category,
-      country: firm.country,
-      plan: firm.plan || "free",
-      payment_status: firm.payment_status,
-      logoUrl: firm.logoUrl || "",
-      photos: visiblePhotos,
-      createdAt: firm.createdAt,
-      updatedAt: firm.updatedAt
-    };
-
-    return res.json({
-      success: true,
-      firm: publicFirm,
-      reviews,
-      averageRating: Math.round(avg * 10) / 10,
-      reviewCount: reviews.length
-    });
-  } catch (err) {
-    errorWithTime("PUBLIC FIRM DETAIL ERROR:", err);
-    return sendError(res, 500, "SERVER_ERROR");
-  }
-});
 
 /* ================= TRIAL NOTIFICATIONS ================= */
 async function runTrialNotifications() {

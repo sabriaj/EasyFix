@@ -27,7 +27,7 @@ import { runCleanup as runCleanupMaintenance } from "./lib/maintenance.js";
 import { processPaymentWebhook } from "./lib/payment-webhook.js";
 import { applyCategoryPlanLimit, parseCategoriesFromBody } from "./lib/plan-helpers.js";
 import { createPaymentVariantHelpers } from "./lib/payment-variants.js";
-import { createAgentaProductHelpers, handleAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "./lib/agentaos-payments.js";
+import { agentaKeyMode, createAgentaProductHelpers, handleAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "./lib/agentaos-payments.js";
 import { createRateLimiter, getRateLimitClientIp } from "./lib/rate-limit.js";
 import {
   appendResponseCookie,
@@ -207,9 +207,13 @@ const AGENTAOS_PRODUCT_PREMIUM = String(process.env.AGENTAOS_PRODUCT_PREMIUM || 
 const AGENTAOS_PRODUCT_CREDITS_1 = String(process.env.AGENTAOS_PRODUCT_CREDITS_1 || "5b2e91d3-9123-4ba0-ad9d-9c8c29284323").trim();
 const AGENTAOS_PRODUCT_CREDITS_5 = String(process.env.AGENTAOS_PRODUCT_CREDITS_5 || "36e362cd-785e-4de8-8fdc-36761fed201c").trim();
 const AGENTAOS_PRODUCT_CREDITS_10 = String(process.env.AGENTAOS_PRODUCT_CREDITS_10 || "9dfccb84-fce0-46fb-814c-8bb6c85d3440").trim();
-const agentaosClient = AGENTAOS_API_KEY ? new AgentaOS(AGENTAOS_API_KEY) : null;
+const agentaMode = agentaKeyMode(AGENTAOS_API_KEY, process.env.FRONTEND_BASE_URL, process.env.RENDER_EXTERNAL_HOSTNAME);
+const agentaosClient = agentaMode ? new AgentaOS(AGENTAOS_API_KEY) : null;
 const agentaProducts = createAgentaProductHelpers({ premium: AGENTAOS_PRODUCT_PREMIUM, credits1: AGENTAOS_PRODUCT_CREDITS_1, credits5: AGENTAOS_PRODUCT_CREDITS_5, credits10: AGENTAOS_PRODUCT_CREDITS_10 });
-const AGENTAOS_EXPECTED_LIVEMODE = AGENTAOS_API_KEY.startsWith("sk_live_");
+const AGENTAOS_EXPECTED_LIVEMODE = agentaMode === "live";
+// Keep the existing test product defaults, but never infer live checkout links.
+const hasLiveProducts = ["PREMIUM", "CREDITS_1", "CREDITS_5", "CREDITS_10"]
+  .every(name => process.env[`AGENTAOS_PRODUCT_${name}`]?.trim());
 
 
 
@@ -2089,6 +2093,7 @@ registerPayNowRoutes({
 
 registerAgentaCheckoutRoutes({
   app,
+  checkoutMode: AGENTAOS_WEBHOOK_SECRET && (!AGENTAOS_EXPECTED_LIVEMODE || hasLiveProducts) ? agentaMode : null,
   AgentaOS: agentaosClient,
   products: agentaProducts,
   User,

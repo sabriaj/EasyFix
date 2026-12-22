@@ -23,7 +23,7 @@
 
     <div id="userBox" class="mb-6 text-center text-sm font-semibold text-gray-700"></div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <fieldset data-payment-controls disabled class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <button onclick="buyCredits(1)"
         class="rounded-2xl border border-gray-200 bg-white hover:bg-gray-50 p-6 text-center shadow-sm">
         <div class="text-2xl font-black text-blue-600 mb-2">1</div>
@@ -44,7 +44,8 @@
         <div class="font-bold text-gray-900" data-i18n="credits_pack_10_title">10 Kredi</div>
         <div class="text-sm font-extrabold text-blue-700 mt-1" data-i18n="credits_pack_10_price">€9</div>
       </button>
-    </div>
+    </fieldset>
+    <p hidden role="status" class="mt-3 text-center text-sm font-semibold text-blue-800" data-i18n="payments_soon"></p>
 
     <p id="status" class="text-center text-sm text-gray-600 mt-6"></p>
 
@@ -166,6 +167,10 @@ async function buyCredits(pack) {
     });
 
     const data = await res.json();
+    if (data.error_code === "PAYMENTS_NOT_CONFIGURED") {
+      showStatus("");
+      return window.EASYFIX_CONFIG.disablePayments();
+    }
 
     if (!res.ok) {
       showStatus(translateApiError(data.error_code, "api_server_error"), true);

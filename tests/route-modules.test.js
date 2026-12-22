@@ -13,7 +13,7 @@ import { registerPayNowRoutes } from "../lib/pay-now-routes.js";
 import { registerPublicListingRoutes } from "../lib/public-listing-routes.js";
 import { sendError } from "../lib/http.js";
 import { processPaymentWebhook } from "../lib/payment-webhook.js";
-import { cancelPremiumForAccountDeletion, createAgentaProductHelpers, handleAgentaOSWebhook, processAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "../lib/agentaos-payments.js";
+import { agentaKeyMode, cancelPremiumForAccountDeletion, createAgentaProductHelpers, handleAgentaOSWebhook, processAgentaOSWebhook, recoverExpiredAgentaOSReceipts, registerAgentaCheckoutRoutes } from "../lib/agentaos-payments.js";
 import { AgentaOS } from "@agentaos/pay";
 
 const tests = [];
@@ -1053,6 +1053,91 @@ const AGENTA_PRODUCTS = createAgentaProductHelpers({
   premium: "premium-link", credits1: "credits-1", credits5: "credits-5", credits10: "credits-10"
 });
 
+test("AgentaOS rejects invalid keys and production test mode", () => {
+  const dev = "https://easyfix-frontend-dev.onrender.com";
+  for (const key of ["", "invalid", "sk_live_", "sk_test_"]) {
+    assert.equal(agentaKeyMode(key, dev), null);
+  }
+  assert.equal(agentaKeyMode("sk_test_example", dev, "easyfix-dev-1.onrender.com"), "test");
+  assert.equal(agentaKeyMode("sk_test_example", "http://localhost:5500"), "test");
+  assert.equal(agentaKeyMode("sk_test_example", dev, "easyfix.onrender.com"), null);
+  for (const origin of ["https://easyfix.services", "https://www.easyfix.services"]) {
+    assert.equal(agentaKeyMode("sk_test_example", origin, "easyfix-dev-1.onrender.com"), null);
+    assert.equal(agentaKeyMode("sk_test_example", origin, "easyfix.onrender.com"), null);
+  }
+});
+
+test("AgentaOS live keys require both the production backend and an HTTPS production frontend", () => {
+  const backend = "easyfix.onrender.com";
+  const dev = "https://easyfix-frontend-dev.onrender.com";
+  const local = "http://localhost:5500";
+  for (const origin of ["https://easyfix.services", "https://www.easyfix.services/"]) {
+    assert.equal(agentaKeyMode("sk_live_example", origin, backend), "live");
+    for (const host of [undefined, "localhost", "127.0.0.1", "easyfix-dev-1.onrender.com", "easyfix.services"]) {
+      assert.equal(agentaKeyMode("sk_live_example", origin, host), null);
+    }
+  }
+  for (const origin of [undefined, "invalid", dev, local, "http://easyfix.services", "https://easyfix.services:8443"]) {
+    assert.equal(agentaKeyMode("sk_live_example", origin, backend), null);
+  }
+  assert.equal(agentaKeyMode("sk_live_example", dev, "easyfix-dev-1.onrender.com"), null);
+  assert.equal(agentaKeyMode("sk_live_example", local), null);
+});
+
+test("AgentaOS status and all checkout routes agree when purchases are disabled", async () => {
+  const middleware = createNoopMiddleware();
+  const client = { checkouts: { create: () => { throw new Error("Unexpected checkout"); } } };
+  for (const [checkoutMode, AgentaOS, products, req] of [
+    [null, client, AGENTA_PRODUCTS, {}],
+    ["live", null, AGENTA_PRODUCTS, {}],
+    ["live", client, createAgentaProductHelpers({ premium: "only" }), {}],
+    ["test", client, AGENTA_PRODUCTS, { headers: { origin: "https://easyfix.services" } }],
+    ["test", client, AGENTA_PRODUCTS, { headers: { origin: "https://www.easyfix.services" } }],
+    ["test", client, AGENTA_PRODUCTS, { hostname: "easyfix.onrender.com" }]
+  ]) {
+    const app = createAppMock();
+    registerAgentaCheckoutRoutes({
+      app, checkoutMode, AgentaOS, products, requireUserSession: middleware, requireRole: () => middleware,
+      sendError: (res, status, code) => res.status(status).json({ error_code: code })
+    });
+    const status = await runRoute(app.route("GET", "/agentaos/status"), req);
+    assert.equal(status.body.enabled, false);
+    for (const [method, path] of [
+      ["POST", "/agentaos/credits/buy"], ["POST", "/agentaos/pro/premium/checkout"],
+      ["GET", "/agentaos/pay-now/checkout"]
+    ]) {
+      const res = await runRoute(app.route(method, path), req);
+      assert.equal(res.statusCode, 503);
+      assert.equal(res.body.error_code, "PAYMENTS_NOT_CONFIGURED");
+    }
+  }
+});
+
+test("AgentaOS enables DEV test and production live checkout with separate cached sessions", async () => {
+  const middleware = createNoopMiddleware();
+  const scopes = new Set();
+  for (const [checkoutMode, origin] of [
+    ["test", "https://easyfix-frontend-dev.onrender.com"], ["live", "https://easyfix.services"]
+  ]) {
+    const app = createAppMock();
+    registerAgentaCheckoutRoutes({
+      app, checkoutMode, products: AGENTA_PRODUCTS, FRONTEND_BASE_URL: origin,
+      requireUserSession: middleware, requireRole: () => middleware,
+      AgentaOS: { checkouts: { create: async () => ({ checkoutUrl: "https://example.org/" + checkoutMode }) } },
+      CheckoutAttempt: {
+        findOne: ({ scope }) => ({ lean: () => { scopes.add(scope); return null; } }),
+        create: async row => row, updateOne: async () => {}
+      }
+    });
+    const req = { headers: { origin }, authUser: { _id: "client" }, body: { pack: 1 } };
+    const status = await runRoute(app.route("GET", "/agentaos/status"), req);
+    assert.deepEqual(status.body, { enabled: true, live: checkoutMode === "live" });
+    const result = await runRoute(app.route("POST", "/agentaos/credits/buy"), req);
+    assert.equal(result.body.checkoutUrl, "https://example.org/" + checkoutMode);
+  }
+  assert.equal(scopes.size, 2);
+});
+
 function createPremiumCancellationHarness({ ownerId = "user-1", failCancellation = false, failSubscriptionWrite = false, failFirmaWrite = false, waitForCancellation = null, cancellationStatus = "active" } = {}) {
   const now = new Date();
   const periodEnd = new Date(now.getTime() + 86_400_000).toISOString();
@@ -1715,7 +1800,7 @@ test("AgentaOS checkout routes enforce roles and ownership and use server produc
   const sendError = (res, status, code) => res.status(status).json({ success: false, error_code: code });
   const middleware = (_req, _res, next) => next();
   registerAgentaCheckoutRoutes({
-    app, AgentaOS: { checkouts: { create: async (params, options) => { checkoutCalls += 1; created = { params, options }; return { checkoutUrl: `https://app.agentaos.ai/pay/session-${checkoutCalls}`, sessionId: `session-${checkoutCalls}` }; } } },
+    app, checkoutMode: "test", AgentaOS: { checkouts: { create: async (params, options) => { checkoutCalls += 1; created = { params, options }; return { checkoutUrl: `https://app.agentaos.ai/pay/session-${checkoutCalls}`, sessionId: `session-${checkoutCalls}` }; } } },
     products: AGENTA_PRODUCTS, User: {}, Firma, requireUserSession: middleware, requireRole: () => middleware, sendError,
     FRONTEND_BASE_URL: "https://easyfix.test", FRONTEND_SUCCESS_URL: "https://easyfix.test/success.html", errorWithTime: () => {}, getPayNowFirm: async () => ({ _id: "firm-1", email: "pro@example.com" }), CheckoutAttempt
   });
@@ -1748,7 +1833,7 @@ test("AgentaOS pay-now checkout preserves its email-token session gate", async (
   const app = createAppMock();
   let paidNowFirm = null;
   const middleware = (_req, _res, next) => next();
-  registerAgentaCheckoutRoutes({ app, AgentaOS: { checkouts: { create: async (params) => { paidNowFirm = params.metadata.firmId; return { checkoutUrl: "https://app.agentaos.ai/pay/paynow", sessionId: "paynow-session" }; } } }, products: AGENTA_PRODUCTS, User: {}, Firma: {}, requireUserSession: middleware, requireRole: () => middleware, sendError: (res, status, code) => res.status(status).json({ success: false, error_code: code }), FRONTEND_BASE_URL: "https://easyfix.test", FRONTEND_SUCCESS_URL: "https://easyfix.test/success.html", errorWithTime: () => {}, getPayNowFirm: async (req) => req.validPaySession ? { _id: "firm-1", email: "pay@example.com" } : null });
+  registerAgentaCheckoutRoutes({ app, checkoutMode: "test", AgentaOS: { checkouts: { create: async (params) => { paidNowFirm = params.metadata.firmId; return { checkoutUrl: "https://app.agentaos.ai/pay/paynow", sessionId: "paynow-session" }; } } }, products: AGENTA_PRODUCTS, User: {}, Firma: {}, requireUserSession: middleware, requireRole: () => middleware, sendError: (res, status, code) => res.status(status).json({ success: false, error_code: code }), FRONTEND_BASE_URL: "https://easyfix.test", FRONTEND_SUCCESS_URL: "https://easyfix.test/success.html", errorWithTime: () => {}, getPayNowFirm: async (req) => req.validPaySession ? { _id: "firm-1", email: "pay@example.com" } : null });
   const denied = await runRoute(app.route("GET", "/agentaos/pay-now/checkout"), { query: { plan: "premium" }, validPaySession: false });
   assert.equal(denied.statusCode, 400);
   const allowed = await runRoute(app.route("GET", "/agentaos/pay-now/checkout"), { query: { plan: "premium" }, validPaySession: true });

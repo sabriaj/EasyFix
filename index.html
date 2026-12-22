@@ -1357,6 +1357,10 @@ async function continueCreditsPayment() {
     });
 
     const data = await res.json();
+    if (data.error_code === "PAYMENTS_NOT_CONFIGURED") {
+      setCreditsModalStatus("");
+      return window.EASYFIX_CONFIG.disablePayments();
+    }
 
     if (!res.ok) {
       setCreditsModalStatus(data.error_code || "Gabim gjate krijimit te pageses", true);
@@ -1569,12 +1573,15 @@ updateCreditPackUI();
           </div>
         </div>
 
-        <button id="continuePaymentBtn" type="button"
-          onclick="continueCreditsPayment()"
-          class="w-full mt-5 bg-brand-600 hover:bg-brand-700 text-white py-3.5 rounded-2xl font-extrabold text-base transition shadow-lg shadow-brand-100"
-          data-i18n="credits_continue_payment">
-          Vazhdo me pagese
-        </button>
+        <fieldset data-payment-controls disabled>
+          <button id="continuePaymentBtn" type="button"
+            onclick="continueCreditsPayment()"
+            class="w-full mt-5 bg-brand-600 hover:bg-brand-700 text-white py-3.5 rounded-2xl font-extrabold text-base transition shadow-lg shadow-brand-100"
+            data-i18n="credits_continue_payment">
+            Vazhdo me pagese
+          </button>
+        </fieldset>
+        <p hidden role="status" class="mt-3 text-center text-sm font-semibold text-blue-800" data-i18n="payments_soon"></p>
 
         <p class="text-xs text-gray-400 text-center mt-3" data-i18n="credits_secure_payment">
           Pagesa përpunohet në mënyrë të sigurt përmes AgentaOS.
